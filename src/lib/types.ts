@@ -1,0 +1,126 @@
+export type Color = "w" | "b";
+
+/** Engine score from White's point of view. If `mate` is not null, cp is ignored. */
+export interface Score {
+  cp: number;
+  mate: number | null; // >0: White mates in N, <0: Black mates in N
+}
+
+export interface EngineLine {
+  score: Score;
+  pv: string[]; // UCI moves, e.g. ["e2e4", "e7e5"]
+}
+
+export interface PositionEval {
+  lines: EngineLine[]; // lines[0] is the best line
+}
+
+export type Classification =
+  | "brilliant"
+  | "great"
+  | "best"
+  | "excellent"
+  | "good"
+  | "inaccuracy"
+  | "mistake"
+  | "blunder"
+  | "forced"
+  | "book";
+
+export interface MoveInfo {
+  san: string;
+  uci: string;
+  color: Color;
+  from: string;
+  to: string;
+  fenBefore: string;
+  fenAfter: string;
+  classification: Classification | null;
+  accuracy: number | null; // 0-100
+  cpLoss: number | null; // centipawns lost vs. best move (capped)
+  bestUci: string | null; // engine's best move in the position before this move
+  bestSan: string | null;
+  comment: string; // short sentence from the coach
+}
+
+/** A move played while exploring an alternative line. */
+export interface ExploreMove {
+  san: string;
+  uci: string;
+  color: Color;
+  from: string;
+  to: string;
+  fenBefore: string;
+  fenAfter: string;
+  classification: Classification | null;
+  comment: string;
+  bestSan: string | null;
+  eval: PositionEval | null; // evaluation of fenAfter, null while it is being calculated
+}
+
+export interface ParsedGame {
+  moves: MoveInfo[];
+  fens: string[]; // fens[0] = start position, fens[i] = after move i
+  headers: Record<string, string>;
+  pgn: string;
+}
+
+export interface OpeningInfo {
+  /** Name of the last recognized opening or variation, or null if none. */
+  name: string | null;
+  /** namesByPly[i] is the opening name after i plies (only up to bookPlies). */
+  namesByPly: (string | null)[];
+  /** How many plies (half-moves) of the game are known theory. */
+  bookPlies: number;
+  /** The first move that left theory (ply is 1-based), or null if the game never left it. */
+  leftBook: { ply: number; san: string; color: Color } | null;
+}
+
+export interface PlayerSummary {
+  counts: Record<Classification, number>;
+  accuracy: number; // percent
+  rating: number; // estimated
+  moves: number;
+}
+
+export interface GameSummary {
+  w: PlayerSummary;
+  b: PlayerSummary;
+}
+
+export const CLASS_ORDER: Classification[] = [
+  "brilliant",
+  "great",
+  "best",
+  "excellent",
+  "good",
+  "inaccuracy",
+  "mistake",
+  "blunder",
+  "forced",
+  "book",
+];
+
+export const CLASS_LABEL: Record<Classification, string> = {
+  brilliant: "Brilliant",
+  great: "Great",
+  best: "Best",
+  excellent: "Excellent",
+  good: "Good",
+  inaccuracy: "Inaccuracy",
+  mistake: "Mistake",
+  blunder: "Blunder",
+  forced: "Forced",
+  book: "Book",
+};
+
+/** Text symbols. The other classes are drawn as small icons (see ClassBadge). */
+export const CLASS_SYMBOL: Partial<Record<Classification, string>> = {
+  brilliant: "!!",
+  great: "!",
+  inaccuracy: "?!",
+  mistake: "?",
+  blunder: "??",
+};
+
+export const BAD_CLASSES: Classification[] = ["inaccuracy", "mistake", "blunder"];

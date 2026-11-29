@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import {
+  MATE_CP,
+  barWhitePercent,
+  cappedCpFor,
+  formatScore,
+  formatSigned,
+  whiteWinPct,
+  winPctFor,
+} from "./score";
+
+const cp = (value: number) => ({ cp: value, mate: null });
+const mate = (n: number) => ({ cp: 0, mate: n });
+
+describe("whiteWinPct", () => {
+  it("is 50% for an equal position", () => {
+    expect(whiteWinPct(cp(0))).toBeCloseTo(50, 5);
+  });
+
+  it("grows with the score and stays between 0 and 100", () => {
+    expect(whiteWinPct(cp(100))).toBeGreaterThan(whiteWinPct(cp(50)));
+    expect(whiteWinPct(cp(MATE_CP))).toBeLessThanOrEqual(100);
+    expect(whiteWinPct(cp(-MATE_CP))).toBeGreaterThanOrEqual(0);
+  });
+
+  it("is symmetric between White and Black", () => {
+    expect(whiteWinPct(cp(200)) + whiteWinPct(cp(-200))).toBeCloseTo(100, 5);
+  });
+
+  it("treats a mate as a decided game", () => {
+    expect(whiteWinPct(mate(3))).toBeGreaterThan(99);
+    expect(whiteWinPct(mate(-3))).toBeLessThan(1);
+  });
+});
+
+describe("winPctFor and cappedCpFor", () => {
+  it("looks at the position from the side's point of view", () => {
+    expect(winPctFor(cp(300), "w")).toBeGreaterThan(50);
+    expect(winPctFor(cp(300), "b")).toBeLessThan(50);
+    expect(cappedCpFor(cp(300), "b")).toBe(-300);
+  });
+
+  it("caps huge scores at 1000 centipawns", () => {
+    expect(cappedCpFor(mate(2), "w")).toBe(1000);
+    expect(cappedCpFor(cp(-5000), "w")).toBe(-1000);
+  });
+});
+
+describe("barWhitePercent (centipawns to advantage bar)", () => {
+  it("is half and half without an evaluation or at 0.00", () => {
+    expect(barWhitePercent(null)).toBe(50);
+    expect(barWhitePercent(cp(0))).toBeCloseTo(50, 5);
+  });
+
+  it("moves toward the side that is better", () => {
+    expect(barWhitePercent(cp(150))).toBeGreaterThan(50);
+    expect(barWhitePercent(cp(-150))).toBeLessThan(50);
+  });
+
+  it("never fills the whole bar without a forced mate", () => {
+    expect(barWhitePercent(cp(3000))).toBe(98);
+    expect(barWhitePercent(cp(-3000))).toBe(2);
+  });
+
+  it("fills the whole bar for a mate or a finished game", () => {
+    expect(barWhitePercent(mate(4))).toBe(100);
+    expect(barWhitePercent(mate(-1))).toBe(0);
+    expect(barWhitePercent(cp(MATE_CP))).toBe(100);
+    expect(barWhitePercent(cp(-MATE_CP))).toBe(0);
+  });
+});
+
+describe("score text", () => {
+  it("shows the bar label without a sign", () => {
+    expect(formatScore(cp(-123))).toBe("1.2");
+    expect(formatScore(mate(-3))).toBe("M3");
+    expect(formatScore(cp(MATE_CP))).toBe("#");
+  });
+
+  it("shows signed scores for the move panel", () => {
+    expect(formatSigned(cp(40))).toBe("+0.40");
+    expect(formatSigned(cp(-120))).toBe("-1.20");
+    expect(formatSigned(cp(0))).toBe("0.00");
+    expect(formatSigned(mate(3))).toBe("M3");
+    expect(formatSigned(mate(-2))).toBe("-M2");
+  });
+});

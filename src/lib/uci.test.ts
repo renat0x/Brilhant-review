@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { buildGoCommand, parseBestMove, parseInfoLine } from "./uci";
+
+const INFO = "info depth 14 seldepth 20 multipv 1 score cp 35 nodes 1000 nps 500000 pv e2e4 e7e5 g1f3";
+
+describe("parseInfoLine", () => {
+  it("reads a White score as it is", () => {
+    const r = parseInfoLine(INFO, true);
+    expect(r?.index).toBe(1);
+    expect(r?.depth).toBe(14);
+    expect(r?.line.score).toEqual({ cp: 35, mate: null });
+    expect(r?.line.pv).toEqual(["e2e4", "e7e5", "g1f3"]);
+  });
+
+  it("flips the sign when Black is to move", () => {
+    expect(parseInfoLine(INFO, false)?.line.score.cp).toBe(-35);
+  });
+
+  it("reads mate scores and the MultiPV index", () => {
+    const r = parseInfoLine("info depth 20 multipv 2 score mate -3 pv d8h4", false);
+    expect(r?.index).toBe(2);
+    expect(r?.line.score.mate).toBe(3);
+  });
+
+  it("ignores bound scores, lines without a pv and other messages", () => {
+    expect(parseInfoLine("info depth 10 score cp 20 lowerbound pv e2e4", true)).toBeNull();
+    expect(parseInfoLine("info depth 10 score cp 20", true)).toBeNull();
+    expect(parseInfoLine("info string NNUE evaluation using nn.nnue", true)).toBeNull();
+    expect(parseInfoLine("readyok", true)).toBeNull();
+  });
+
+  it("drops anything in the pv that is not a UCI move", () => {
+    expect(parseInfoLine("info depth 5 score cp 1 pv e2e4 hello", true)?.line.pv).toEqual(["e2e4"]);
+    expect(parseInfoLine("info depth 5 score cp 1 pv <script>", true)).toBeNull();
+  });
+});
+
+describe("parseBestMove", () => {
+  it("reads the move, with or without a ponder move", () => {
+    expect(parseBestMove("bestmove e2e4 ponder e7e5")).toBe("e2e4");
+    expect(parseBestMove("bestmove e7e8q")).toBe("e7e8q");
+  });
+
+  it("returns null when there is no move", () => {
+    expect(parseBestMove("bestmove (none)")).toBeNull();
+    expect(parseBestMove("info depth 1")).toBeNull();
+  });
+});
+
+describe("buildGoCommand", () => {
+  it("combines depth and time limits", () => {
+    expect(buildGoCommand({ depth: 14, movetimeMs: 1000 })).toBe("go depth 14 movetime 1000");
+  });
+
+  it("keeps the limits in a safe range", () => {
+    expect(buildGoCommand({ depth: 0, movetimeMs: 1 })).toBe("go depth 1 movetime 50");
+  });
+});

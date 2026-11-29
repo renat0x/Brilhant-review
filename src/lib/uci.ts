@@ -1,0 +1,57 @@
+import type { SearchLimits } from "./engineMessages";
+import type { EngineLine } from "./types";
+
+const UCI_MOVE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+
+export interface ParsedInfo {
+  index: number; // MultiPV index, 1 = best line
+  depth: number;
+  line: EngineLine;
+}
+
+/**
+ * Reads a UCI "info ... score ... pv ..." line.
+ * Scores are converted to White's point of view.
+ */
+export function parseInfoLine(line: string, whiteToMove: boolean): ParsedInfo | null {
+  if (!line.startsWith("info ")) return null;
+  if (!line.includes(" score ") || !line.includes(" pv ")) return null;
+  if (/\b(lowerbound|upperbound)\b/.test(line)) return null;
+
+  const multipv = /\bmultipv (\d+)/.exec(line);
+  const depth = /\bdepth (\d+)/.exec(line);
+  const cp = /\bscore cp (-?\d+)/.exec(line);
+  const mate = /\bscore mate (-?\d+)/.exec(line);
+  const pv = / pv (.+)$/.exec(line);
+  if (!pv || (!cp && !mate)) return null;
+
+  const moves = pv[1]
+    .trim()
+    .split(/\s+/)
+    .filter((m) => UCI_MOVE.test(m));
+  if (moves.length === 0) return null;
+
+  const sign = whiteToMove ? 1 : -1;
+  const score = mate
+    ? { cp: 0, mate: sign * parseInt(mate[1], 10) }
+    : { cp: sign * parseInt(cp![1], 10), mate: null };
+
+  return {
+    index: multipv ? parseInt(multipv[1], 10) : 1,
+    depth: depth ? parseInt(depth[1], 10) : 0,
+    line: { score, pv: moves },
+  };
+}
+
+/** Returns the move of a "bestmove e2e4 ponder e7e5" line, or null if there is none. */
+export function parseBestMove(line: string): string | null {
+  if (!line.startsWith("bestmove")) return null;
+  const move = line.split(/\s+/)[1];
+  return move && UCI_MOVE.test(move) ? move : null;
+}
+
+export function buildGoCommand(limits: SearchLimits): string {
+  const depth = Math.max(1, Math.round(limits.depth));
+  const time = Math.max(50, Math.round(limits.movetimeMs));
+  return `go depth ${depth} movetime ${time}`;
+}
