@@ -54,7 +54,9 @@ export default function MoveList({ moves, ply, onSelect }: Props) {
   return (
     <section className="panel move-list" aria-label="Move list">
       <h2>Moves</h2>
-      <div className="move-scroll" ref={scrollRef}>{rows}</div>
+      <div className="move-scroll" ref={scrollRef}>
+        {rows}
+      </div>
     </section>
   );
 }

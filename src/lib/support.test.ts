@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPositionEval } from "./cache";
+import { EvalCache, isPositionEval } from "./cache";
 import { PROFILES, limitsFor } from "./limits";
 import { formatVariation } from "./variation";
 
@@ -46,5 +46,15 @@ describe("isPositionEval (cache validation)", () => {
     expect(isPositionEval({ lines: [] })).toBe(false);
     expect(isPositionEval({ lines: [{ score: { cp: "x", mate: null }, pv: [] }] })).toBe(false);
     expect(isPositionEval({ lines: [{ score: { cp: 1, mate: null }, pv: ["<b>"] }] })).toBe(false);
+  });
+});
+
+describe("EvalCache keys", () => {
+  it("keeps positions with different fifty-move counters separate", () => {
+    const cache = new EvalCache("brilhant-review:test-cache");
+    const limits = { depth: 14, movetimeMs: 1000 };
+    const early = "8/8/8/8/8/8/4K3/4k3 w - - 0 1";
+    const nearDraw = "8/8/8/8/8/8/4K3/4k3 w - - 99 1";
+    expect(cache.key(early, limits)).not.toBe(cache.key(nearDraw, limits));
   });
 });

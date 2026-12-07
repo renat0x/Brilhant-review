@@ -1,5 +1,6 @@
 import { materialDiff, pieceName, playUci } from "./material";
-import type { Classification, Color, PositionEval, Score } from "./types";
+import { isCheckmateScore, mateFor } from "./score";
+import type { Classification, Color, PositionEval } from "./types";
 
 /** The fictional coach who comments on every move. */
 export const COACH_NAME = "Coach Ollie";
@@ -22,19 +23,16 @@ export interface CoachInput {
   openingName: string | null;
 }
 
-/** Mate distance from the mover's point of view: >0 mover mates, <0 mover gets mated. */
-function mateFor(score: Score, color: Color): number | null {
-  if (score.mate === null || score.mate === 0) return null;
-  return color === "w" ? score.mate : -score.mate;
-}
-
 const pick = (options: string[], ply: number): string => options[ply % options.length];
 
 function opening(san: string, ply: number, best: string | null, c: Classification): string {
   switch (c) {
     case "brilliant":
       return pick(
-        [`Brilliant! ${san} gives up material for a bigger idea.`, `Wow, ${san} is a brilliant find!`],
+        [
+          `Brilliant! ${san} gives up material for a bigger idea.`,
+          `Wow, ${san} is a brilliant find!`,
+        ],
         ply,
       );
     case "great":
@@ -42,7 +40,10 @@ function opening(san: string, ply: number, best: string | null, c: Classificatio
     case "best":
       return pick([`${san} is the best move.`, `Exactly what the engine wants: ${san}.`], ply);
     case "excellent":
-      return pick([`${san} is an excellent move.`, `Excellent! ${san} keeps things under control.`], ply);
+      return pick(
+        [`${san} is an excellent move.`, `Excellent! ${san} keeps things under control.`],
+        ply,
+      );
     case "good":
       return best
         ? `${san} is a good move, but ${best} was a bit stronger.`
@@ -68,7 +69,14 @@ function extra(input: CoachInput): string | null {
   const playedBest = input.bestUci !== null && input.bestUci === input.uci;
 
   if (mateAfter !== null && mateAfter < 0) return `This allows checkmate in ${-mateAfter}.`;
-  if (mateBefore !== null && mateBefore > 0 && !playedBest && (mateAfter === null || mateAfter < 0)) {
+  const mateDelivered = isCheckmateScore(after.lines[0].score);
+  if (
+    mateBefore !== null &&
+    mateBefore > 0 &&
+    !playedBest &&
+    !mateDelivered &&
+    (mateAfter === null || mateAfter < 0)
+  ) {
     return `You missed a forced mate in ${mateBefore}.`;
   }
   if (mateAfter !== null && mateAfter > 0) return `Checkmate in ${mateAfter} is on the board.`;

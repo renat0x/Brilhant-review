@@ -25,6 +25,7 @@ function makeMove(over: Partial<MoveInfo> = {}): MoveInfo {
     classification: null,
     accuracy: null,
     cpLoss: null,
+    winLoss: null,
     bestUci: null,
     bestSan: null,
     comment: "",
@@ -81,6 +82,28 @@ describe("judgeMove", () => {
     const v = judgeMove(m, ev(-500, ["e8d8"]), ev(-500));
     expect(v.classification).toBe("forced");
   });
+
+  it("does not let a missed forced mate pass as a good move", () => {
+    const m = makeMove({ uci: "a2a3", san: "a3", fenAfter: AFTER_A3 });
+    const mate3: PositionEval = { lines: [{ score: { cp: 0, mate: 3 }, pv: ["e2e4"] }] };
+    // White had mate in 3, plays a quiet move and is still +9: winning chances barely change.
+    const v = judgeMove(m, mate3, ev(900));
+    expect(["inaccuracy", "mistake", "blunder"]).toContain(v.classification);
+    expect(v.winLoss).toBeGreaterThanOrEqual(6);
+  });
+
+  it("calls a move that walks into a forced mate a blunder", () => {
+    const m = makeMove({ uci: "a2a3", san: "a3", fenAfter: AFTER_A3 });
+    const after: PositionEval = { lines: [{ score: { cp: 0, mate: -2 }, pv: ["e7e5"] }] };
+    expect(judgeMove(m, ev(300, ["e2e4"]), after).classification).toBe("blunder");
+  });
+
+  it("does not punish playing the engine's mating move", () => {
+    const mate1: PositionEval = { lines: [{ score: { cp: 0, mate: 1 }, pv: ["e2e4"] }] };
+    const v = judgeMove(makeMove(), mate1, ev(10000));
+    expect(v.classification).toBe("best");
+    expect(v.winLoss).toBe(0);
+  });
 });
 
 describe("classifyMoves", () => {
@@ -118,14 +141,40 @@ describe("classifyMoves", () => {
 describe("summarize", () => {
   it("counts classes per colour", () => {
     const moves = [
-      makeMove({ classification: "best", accuracy: 100, cpLoss: 0 }),
-      makeMove({ color: "b", classification: "blunder", accuracy: 10, cpLoss: 300 }),
-      makeMove({ classification: "mistake", accuracy: 40, cpLoss: 120 }),
+      makeMove({ classification: "best", accuracy: 100, cpLoss: 0, winLoss: 0 }),
+      makeMove({ color: "b", classification: "blunder", accuracy: 10, cpLoss: 300, winLoss: 30 }),
+      makeMove({ classification: "mistake", accuracy: 40, cpLoss: 120, winLoss: 15 }),
     ];
     const s = summarize(moves);
     expect(s.w.counts.best).toBe(1);
     expect(s.w.counts.mistake).toBe(1);
     expect(s.b.counts.blunder).toBe(1);
     expect(s.w.moves).toBe(2);
+  });
+
+  it("leaves book moves out of the rating but keeps them in the move count", () => {
+    const moves = [
+      ...Array.from({ length: 10 }, () =>
+        makeMove({ classification: "book", accuracy: 100, winLoss: 0 }),
+      ),
+      ...Array.from({ length: 6 }, () =>
+        makeMove({ classification: "good", accuracy: 80, winLoss: 5 }),
+      ),
+    ];
+    const s = summarize(moves);
+    expect(s.w.moves).toBe(16);
+    expect(s.w.ratedMoves).toBe(6);
+  });
+
+  it("shows no rating when there are too few moves to judge", () => {
+    const s = summarize([makeMove({ classification: "best", accuracy: 100, winLoss: 0 })]);
+    expect(s.w.ratedMoves).toBeLessThan(3);
+    expect(s.w.rating).toBe(0);
+  });
+
+  it("accepts evaluations for the weights and ignores a wrong-sized list", () => {
+    const moves = [makeMove({ classification: "best", accuracy: 100, winLoss: 0 })];
+    expect(summarize(moves, [ev(0), ev(0)]).w.accuracy).toBeGreaterThan(99);
+    expect(summarize(moves, [ev(0)]).w.accuracy).toBeGreaterThan(99);
   });
 });

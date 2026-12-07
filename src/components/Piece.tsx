@@ -13,13 +13,19 @@ export type PieceType = "p" | "n" | "b" | "r" | "q" | "k";
 
 /** Flat base shared by all pieces. */
 const Base = ({ y = 34 }: { y?: number }) => (
-  <path className="body" d={`M11 39 V${y + 1.5} Q11 ${y} 12.5 ${y} H32.5 Q34 ${y} 34 ${y + 1.5} V39 Z`} />
+  <path
+    className="body"
+    d={`M11 39 V${y + 1.5} Q11 ${y} 12.5 ${y} H32.5 Q34 ${y} 34 ${y + 1.5} V39 Z`}
+  />
 );
 
 const SHAPES: Record<PieceType, ReactNode> = {
   p: (
     <>
-      <path className="body" d="M18.2 22 H26.8 C26.8 27 29.4 30.5 31 34 H14 C15.6 30.5 18.2 27 18.2 22 Z" />
+      <path
+        className="body"
+        d="M18.2 22 H26.8 C26.8 27 29.4 30.5 31 34 H14 C15.6 30.5 18.2 27 18.2 22 Z"
+      />
       <Base />
       <rect className="body" x="16.6" y="19.4" width="11.8" height="3.4" rx="1.7" />
       <circle className="body" cx="22.5" cy="13.6" r="5.4" />
@@ -53,7 +59,10 @@ const SHAPES: Record<PieceType, ReactNode> = {
 
   b: (
     <>
-      <path className="body" d="M18.4 27.6 H26.6 C26.6 31 28.6 32.4 30.2 34 H14.8 C16.4 32.4 18.4 31 18.4 27.6 Z" />
+      <path
+        className="body"
+        d="M18.4 27.6 H26.6 C26.6 31 28.6 32.4 30.2 34 H14.8 C16.4 32.4 18.4 31 18.4 27.6 Z"
+      />
       <Base />
       <rect className="body" x="16.6" y="25" width="11.8" height="3.2" rx="1.6" />
       <path
@@ -67,7 +76,10 @@ const SHAPES: Record<PieceType, ReactNode> = {
 
   q: (
     <>
-      <path className="body" d="M17.6 24 C17.4 28 15.2 30.4 14.4 34 H30.6 C29.8 30.4 27.6 28 27.4 24 Z" />
+      <path
+        className="body"
+        d="M17.6 24 C17.4 28 15.2 30.4 14.4 34 H30.6 C29.8 30.4 27.6 28 27.4 24 Z"
+      />
       <Base />
       <path
         className="body"
@@ -86,7 +98,10 @@ const SHAPES: Record<PieceType, ReactNode> = {
     <>
       <path className="body" d="M17.4 24 C17 28 14.6 30.4 14 34 H31 C30.4 30.4 28 28 27.6 24 Z" />
       <Base />
-      <path className="body" d="M22.5 13 C28.6 13 32 17.4 30.6 21.8 H14.4 C13 17.4 16.4 13 22.5 13 Z" />
+      <path
+        className="body"
+        d="M22.5 13 C28.6 13 32 17.4 30.6 21.8 H14.4 C13 17.4 16.4 13 22.5 13 Z"
+      />
       <rect className="body" x="15.4" y="20.8" width="14.2" height="3.6" rx="1.8" />
       <path
         className="body"

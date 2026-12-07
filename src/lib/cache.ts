@@ -21,13 +21,18 @@ export function isPositionEval(x: unknown): x is PositionEval {
     const { cp, mate } = score as { cp?: unknown; mate?: unknown };
     if (!isFiniteNumber(cp)) return false;
     if (mate !== null && !isFiniteNumber(mate)) return false;
-    return Array.isArray(pv) && pv.length <= 40 && pv.every((m) => typeof m === "string" && UCI_MOVE.test(m));
+    return (
+      Array.isArray(pv) &&
+      pv.length <= 40 &&
+      pv.every((m) => typeof m === "string" && UCI_MOVE.test(m))
+    );
   });
 }
 
 /**
  * Remembers engine evaluations by position, so nothing is calculated twice.
- * The position part of the FEN is used as the key (move counters are ignored).
+ * The position and half-move counter from FEN form the key. The half-move counter
+ * matters for the fifty-move draw rule; full-move number does not affect a position.
  * Entries are kept in memory and saved to localStorage when `save()` is called.
  */
 export class EvalCache {
@@ -42,7 +47,7 @@ export class EvalCache {
   }
 
   key(fen: string, limits: SearchLimits): string {
-    const position = fen.split(" ").slice(0, 4).join(" ");
+    const position = fen.split(" ").slice(0, 5).join(" ");
     return `${position}|${limits.depth}|${limits.movetimeMs}`;
   }
 

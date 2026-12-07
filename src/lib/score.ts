@@ -53,3 +53,33 @@ export function formatSigned(s: Score): string {
   const v = (s.cp / 100).toFixed(2);
   return s.cp > 0 ? `+${v}` : v;
 }
+
+/** True when the score is a finished game won by checkmate (the engine is not asked about it). */
+export function isCheckmateScore(s: Score): boolean {
+  return s.mate === null && Math.abs(s.cp) >= MATE_CP;
+}
+
+/** Mate distance from `color`'s point of view: >0 `color` mates, <0 `color` gets mated, else null. */
+export function mateFor(s: Score, color: Color): number | null {
+  if (s.mate === null || s.mate === 0) return null;
+  return color === "w" ? s.mate : -s.mate;
+}
+
+/**
+ * Minimum loss of winning chances (percentage points) for a move that throws away a forced mate
+ * or walks into one. Without this, giving up a mate while still far ahead would look harmless,
+ * because winning chances are already close to 100%.
+ * `wAfter` is the mover's winning chances after the move.
+ */
+export function mateLossFloor(before: Score, after: Score, color: Color, wAfter: number): number {
+  if (isCheckmateScore(after)) return 0; // the move itself delivers mate
+  const mb = mateFor(before, color);
+  const ma = mateFor(after, color);
+  if (ma !== null && ma < 0 && (mb === null || mb > 0)) return 25; // walks into a forced mate
+  if (mb !== null && mb > 0 && ma === null) {
+    if (wAfter >= 90) return 6; // inaccuracy: mate missed, but still clearly winning
+    if (wAfter >= 65) return 12; // mistake
+    return 22; // blunder: the win is gone
+  }
+  return 0;
+}

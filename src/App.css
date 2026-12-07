@@ -22,7 +22,13 @@
   --c-blunder: #e0564f;
   --c-forced: #8f939c;
 
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   color: var(--text);
   background: var(--bg);
   color-scheme: dark;
@@ -569,6 +575,10 @@ button.link:hover {
   margin: 10px 0 0;
   color: #f08a84;
   font-size: 0.85rem;
+}
+
+.shared-notice {
+  margin: 10px 0 0;
 }
 
 /* ---------- Analyzing ---------- */
@@ -1216,4 +1226,11 @@ button.variant-move:hover:not(:disabled) {
 
 button.play-toggle {
   width: 100%;
+}
+
+.stat-sub {
+  margin: -2px 0 6px;
+  text-align: right;
+  font-size: 0.72rem;
+  color: var(--muted);
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildGoCommand, parseBestMove, parseInfoLine } from "./uci";
 
-const INFO = "info depth 14 seldepth 20 multipv 1 score cp 35 nodes 1000 nps 500000 pv e2e4 e7e5 g1f3";
+const INFO =
+  "info depth 14 seldepth 20 multipv 1 score cp 35 nodes 1000 nps 500000 pv e2e4 e7e5 g1f3";
 
 describe("parseInfoLine", () => {
   it("reads a White score as it is", () => {
@@ -32,6 +33,11 @@ describe("parseInfoLine", () => {
   it("drops anything in the pv that is not a UCI move", () => {
     expect(parseInfoLine("info depth 5 score cp 1 pv e2e4 hello", true)?.line.pv).toEqual(["e2e4"]);
     expect(parseInfoLine("info depth 5 score cp 1 pv <script>", true)).toBeNull();
+  });
+
+  it("limits a principal variation to forty moves", () => {
+    const longPv = Array.from({ length: 45 }, () => "e2e4").join(" ");
+    expect(parseInfoLine(`info depth 5 score cp 1 pv ${longPv}`, true)?.line.pv).toHaveLength(40);
   });
 });
 

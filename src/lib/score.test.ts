@@ -5,6 +5,9 @@ import {
   cappedCpFor,
   formatScore,
   formatSigned,
+  isCheckmateScore,
+  mateFor,
+  mateLossFloor,
   whiteWinPct,
   winPctFor,
 } from "./score";
@@ -83,5 +86,39 @@ describe("score text", () => {
     expect(formatSigned(cp(0))).toBe("0.00");
     expect(formatSigned(mate(3))).toBe("M3");
     expect(formatSigned(mate(-2))).toBe("-M2");
+  });
+});
+
+describe("mate helpers", () => {
+  it("reads mate distance from the mover's point of view", () => {
+    expect(mateFor({ cp: 0, mate: 3 }, "w")).toBe(3);
+    expect(mateFor({ cp: 0, mate: 3 }, "b")).toBe(-3);
+    expect(mateFor({ cp: 0, mate: -2 }, "b")).toBe(2);
+    expect(mateFor({ cp: 120, mate: null }, "w")).toBeNull();
+  });
+
+  it("recognizes a finished game won by checkmate", () => {
+    expect(isCheckmateScore({ cp: 10000, mate: null })).toBe(true);
+    expect(isCheckmateScore({ cp: 900, mate: null })).toBe(false);
+    expect(isCheckmateScore({ cp: 0, mate: 2 })).toBe(false);
+  });
+
+  it("sets a minimum loss for a missed forced mate", () => {
+    const mate = { cp: 0, mate: 3 };
+    expect(mateLossFloor(mate, { cp: 900, mate: null }, "w", 97)).toBe(6);
+    expect(mateLossFloor(mate, { cp: 300, mate: null }, "w", 80)).toBe(12);
+    expect(mateLossFloor(mate, { cp: 0, mate: null }, "w", 50)).toBe(22);
+  });
+
+  it("sets a big minimum loss for walking into a mate", () => {
+    expect(mateLossFloor({ cp: 200, mate: null }, { cp: 0, mate: -2 }, "w", 0)).toBe(25);
+    expect(mateLossFloor({ cp: 0, mate: 2 }, { cp: 0, mate: -2 }, "w", 0)).toBe(25);
+  });
+
+  it("does not punish keeping a mate, delivering mate, or an already lost game", () => {
+    expect(mateLossFloor({ cp: 0, mate: 3 }, { cp: 0, mate: 2 }, "w", 100)).toBe(0);
+    expect(mateLossFloor({ cp: 0, mate: 1 }, { cp: 10000, mate: null }, "w", 100)).toBe(0);
+    expect(mateLossFloor({ cp: 0, mate: -3 }, { cp: 0, mate: -2 }, "w", 0)).toBe(0);
+    expect(mateLossFloor({ cp: 100, mate: null }, { cp: 50, mate: null }, "w", 55)).toBe(0);
   });
 });

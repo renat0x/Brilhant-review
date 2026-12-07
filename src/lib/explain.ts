@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import { materialDiff, pieceName, playUci } from "./material";
-import { formatSigned, winPctFor } from "./score";
+import { formatSigned, mateFor, winPctFor } from "./score";
 import type { Classification, Color, PositionEval, Score } from "./types";
 import { CLASS_LABEL } from "./types";
 import { variationMoves } from "./variation";
@@ -14,16 +14,11 @@ const PIECE_WORD: Record<string, string> = {
   k: "king",
 };
 
-/** Mate distance from the mover's point of view: >0 mover mates, <0 mover gets mated. */
-function mateFor(score: Score, color: Color): number | null {
-  if (score.mate === null || score.mate === 0) return null;
-  return color === "w" ? score.mate : -score.mate;
-}
-
 /** Plain words for how good a position is for `color`. */
 function standing(score: Score, color: Color): string {
   const mate = mateFor(score, color);
-  if (mate !== null) return mate > 0 ? `a forced mate in ${mate}` : `a forced loss (mate in ${-mate})`;
+  if (mate !== null)
+    return mate > 0 ? `a forced mate in ${mate}` : `a forced loss (mate in ${-mate})`;
   const win = winPctFor(score, color);
   if (win >= 85) return "a winning position";
   if (win >= 65) return "a clear advantage";
@@ -80,7 +75,8 @@ export function describeBest(fen: string, uci: string, evalAt: PositionEval, col
     const end = playUci(fen, [uci, reply]);
     if (end) {
       const swing = materialDiff(end, color) - materialDiff(fen, color);
-      if (swing >= 2) parts.push(`After the best reply you stay ${pieceName(swing).replace(/^an? /, "")} up.`);
+      if (swing >= 2)
+        parts.push(`After the best reply you stay ${pieceName(swing).replace(/^an? /, "")} up.`);
     }
   }
   parts.push(`After it you have ${standing(score, color)} (${formatSigned(score)}).`);
@@ -132,7 +128,9 @@ export function detailedExplanation(i: DetailInput): string[] {
   if (playedBest) {
     out.push("This was the engine's first choice.");
   } else if (i.bestUci && i.bestSan) {
-    out.push(`The engine preferred ${i.bestSan}. ${describeBest(i.fenBefore, i.bestUci, i.before, i.color)}`);
+    out.push(
+      `The engine preferred ${i.bestSan}. ${describeBest(i.fenBefore, i.bestUci, i.before, i.color)}`,
+    );
   }
 
   const line = i.after.lines[0].pv;

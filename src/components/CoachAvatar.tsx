@@ -16,7 +16,13 @@ export default function CoachAvatar({ size = 44 }: { size?: number }) {
       {/* body */}
       <ellipse cx="24" cy="29" rx="14" ry="15" fill="#a9825a" />
       <ellipse cx="24" cy="33" rx="8.5" ry="10" fill="#e7d4b4" />
-      <path d="M19 31q2 2 4 0M25 31q2 2 4 0M22 37q2 2 4 0" fill="none" stroke="#a9825a" strokeWidth="1.2" strokeLinecap="round" />
+      <path
+        d="M19 31q2 2 4 0M25 31q2 2 4 0M22 37q2 2 4 0"
+        fill="none"
+        stroke="#a9825a"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
       {/* face */}
       <circle cx="17.5" cy="22" r="6.2" fill="#f6efe2" />
       <circle cx="30.5" cy="22" r="6.2" fill="#f6efe2" />

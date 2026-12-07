@@ -28,7 +28,8 @@ export function parseInfoLine(line: string, whiteToMove: boolean): ParsedInfo | 
   const moves = pv[1]
     .trim()
     .split(/\s+/)
-    .filter((m) => UCI_MOVE.test(m));
+    .filter((m) => UCI_MOVE.test(m))
+    .slice(0, 40);
   if (moves.length === 0) return null;
 
   const sign = whiteToMove ? 1 : -1;

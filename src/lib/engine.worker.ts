@@ -45,7 +45,7 @@ function onEngineLine(line: string): void {
 
   if (line.startsWith("info ")) {
     const parsed = parseInfoLine(line, job.whiteToMove);
-    if (parsed) {
+    if (parsed && parsed.index <= 2) {
       job.lines.set(parsed.index, parsed.line);
       job.depth = Math.max(job.depth, parsed.depth);
     }

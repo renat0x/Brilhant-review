@@ -13,7 +13,15 @@ interface Props {
 }
 
 /** The side line being tested, with the engine's verdict on each move. */
-export default function ExplorePanel({ baseFen, moves, busy, error, onUndo, onExit, onRetryEval }: Props) {
+export default function ExplorePanel({
+  baseFen,
+  moves,
+  busy,
+  error,
+  onUndo,
+  onExit,
+  onRetryEval,
+}: Props) {
   const labels = numberedMoves(
     baseFen,
     moves.map((m) => m.san),
@@ -31,7 +39,9 @@ export default function ExplorePanel({ baseFen, moves, busy, error, onUndo, onEx
         ))}
       </div>
       {moves.length === 0 && (
-        <p className="hint">Move any piece to test a move. You play both sides, and Ollie rates every move.</p>
+        <p className="hint">
+          Move any piece to test a move. You play both sides, and Ollie rates every move.
+        </p>
       )}
       {busy && <p className="hint">The engine is evaluating...</p>}
       {error && (

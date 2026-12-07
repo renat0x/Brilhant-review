@@ -51,6 +51,7 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>("input");
   const [text, setText] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
+  const [inputNotice, setInputNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 1 });
 
@@ -97,6 +98,7 @@ export default function App() {
 
   const startAnalysis = useCallback(async (pgnText: string, profile: AnalysisProfile) => {
     setInputError(null);
+    setInputNotice(null);
     setFailure(null);
     let parsed: ParsedGame;
     try {
@@ -142,7 +144,7 @@ export default function App() {
       setGame(parsed);
       setEvals(results);
       setOpening(found);
-      setSummary(summarize(parsed.moves));
+      setSummary(summarize(parsed.moves, results));
       setNav({ ply: 0, key: 0, forward: false });
       setTab("summary");
       setPhase("ready");
@@ -172,6 +174,7 @@ export default function App() {
     setPlayMode(false);
     setGame(null);
     setSummary(null);
+    setInputNotice(null);
     setNav({ ply: 0, key: 0, forward: false });
     setPhase("input");
   };
@@ -180,9 +183,11 @@ export default function App() {
     if (sharedChecked.current) return;
     sharedChecked.current = true;
     void readSharedPgn().then((shared) => {
-      if (shared) void startAnalysis(shared, DEFAULT_PROFILE);
+      if (!shared) return;
+      setText(shared);
+      setInputNotice("Shared PGN loaded. Choose a profile and click Analyze game.");
     });
-  }, [startAnalysis]);
+  }, []);
 
   /* ---------- Navigation ---------- */
 
@@ -235,7 +240,10 @@ export default function App() {
     if (phase !== "ready") return null;
     if (displayEval) return displayEval.lines[0]?.score ?? null;
     if (explore) {
-      const prev = explore.moves.length > 1 ? explore.moves[explore.moves.length - 2].eval : evals[explore.basePly];
+      const prev =
+        explore.moves.length > 1
+          ? explore.moves[explore.moves.length - 2].eval
+          : evals[explore.basePly];
       return prev?.lines[0]?.score ?? null;
     }
     return null;
@@ -312,7 +320,9 @@ export default function App() {
       } catch (e) {
         if (token !== tokenRef.current || e instanceof CancelledError) return;
         setEvaluating(false);
-        setExploreError(e instanceof Error ? e.message : "The engine could not evaluate this move.");
+        setExploreError(
+          e instanceof Error ? e.message : "The engine could not evaluate this move.",
+        );
       }
     },
     [game, evals],
@@ -485,7 +495,7 @@ export default function App() {
     let openingName: string | null = null;
     if (lastExplore && explore) {
       const idx = explore.moves.length - 1;
-      before = idx === 0 ? evals[explore.basePly] : explore.moves[idx - 1].eval ?? undefined;
+      before = idx === 0 ? evals[explore.basePly] : (explore.moves[idx - 1].eval ?? undefined);
       after = lastExplore.eval;
     } else {
       before = evals[ply - 1];
@@ -567,17 +577,27 @@ export default function App() {
 
         <div className="layout-right">
           {phase === "input" && (
-            <PgnInput initialText={text} error={inputError} onAnalyze={(t, p) => void startAnalysis(t, p)} />
+            <PgnInput
+              key={text}
+              initialText={text}
+              error={inputError}
+              notice={inputNotice}
+              onAnalyze={(t, p) => void startAnalysis(t, p)}
+            />
           )}
 
           {phase === "analyzing" && (
             <section className="panel analyzing" aria-live="polite">
               <h2>Analyzing</h2>
               <p>
-                Stockfish is checking position {Math.min(progress.done + 1, progress.total)} of {progress.total}...
+                Stockfish is checking position {Math.min(progress.done + 1, progress.total)} of{" "}
+                {progress.total}...
               </p>
               <div className="progress">
-                <div className="progress-fill" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+                <div
+                  className="progress-fill"
+                  style={{ width: `${(progress.done / progress.total) * 100}%` }}
+                />
               </div>
               <div className="row spaced">
                 <button type="button" onClick={cancelAnalysis}>
@@ -609,10 +629,22 @@ export default function App() {
           {phase === "ready" && game && summary && (
             <>
               <div className="tabs" role="tablist">
-                <button type="button" role="tab" aria-selected={tab === "moves"} className={tab === "moves" ? "active" : ""} onClick={() => setTab("moves")}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "moves"}
+                  className={tab === "moves" ? "active" : ""}
+                  onClick={() => setTab("moves")}
+                >
                   Moves
                 </button>
-                <button type="button" role="tab" aria-selected={tab === "summary"} className={tab === "summary" ? "active" : ""} onClick={() => setTab("summary")}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "summary"}
+                  className={tab === "summary" ? "active" : ""}
+                  onClick={() => setTab("summary")}
+                >
                   Summary
                 </button>
               </div>
@@ -631,7 +663,15 @@ export default function App() {
               ) : (
                 <>
                   <CoachPanel
-                    move={shownMove ? { san: shownMove.san, classification: shownMove.classification, comment: shownMove.comment } : null}
+                    move={
+                      shownMove
+                        ? {
+                            san: shownMove.san,
+                            classification: shownMove.classification,
+                            comment: shownMove.comment,
+                          }
+                        : null
+                    }
                     score={displayEval?.lines[0]?.score ?? null}
                     note={bestNote ?? retryNote}
                     thinking={evaluating && lastExplore !== null && lastExplore.eval === null}
@@ -647,7 +687,9 @@ export default function App() {
                   {detailOpen && detail && shownMove && (
                     <CoachDetail title={`${shownMove.san} in detail`} lines={detail} />
                   )}
-                  {opening && <OpeningBar opening={opening} ply={explore ? explore.basePly : ply} />}
+                  {opening && (
+                    <OpeningBar opening={opening} ply={explore ? explore.basePly : ply} />
+                  )}
                   {playMode ? (
                     <ExplorePanel
                       baseFen={game.fens[explore ? explore.basePly : ply]}
@@ -659,7 +701,9 @@ export default function App() {
                         goTo(explore ? explore.basePly : ply);
                         setPlayMode(false);
                       }}
-                      onRetryEval={() => explore && void evaluateExplore(explore, explore.moves.length - 1)}
+                      onRetryEval={() =>
+                        explore && void evaluateExplore(explore, explore.moves.length - 1)
+                      }
                     />
                   ) : (
                     <MoveList moves={game.moves} ply={ply} onSelect={goTo} />
@@ -669,7 +713,13 @@ export default function App() {
                       Play mode
                     </button>
                   )}
-                  <Controls ply={ply} total={total} locked={playMode} onChange={goTo} onFlip={() => setFlipped((f) => !f)} />
+                  <Controls
+                    ply={ply}
+                    total={total}
+                    locked={playMode}
+                    onChange={goTo}
+                    onFlip={() => setFlipped((f) => !f)}
+                  />
                 </>
               )}
 

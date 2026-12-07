@@ -1,6 +1,10 @@
 import type { GameSummary, OpeningInfo } from "../lib/types";
 import { CLASS_LABEL, CLASS_ORDER } from "../lib/types";
+import { CONFIDENT_RATED_MOVES, MIN_RATED_MOVES } from "../lib/rating";
 import ClassBadge from "./ClassBadge";
+
+const RATING_NOTE =
+  "A rough estimate from the average loss of winning chances. It is not a Chess.com rating.";
 
 interface Props {
   summary: GameSummary;
@@ -50,10 +54,16 @@ export default function Summary({ summary, opening, whiteName, blackName, onRevi
               <span className={`dot dot-${key}`} />
               <span className="truncate">{name}</span>
             </div>
-            <div className="stat-row">
+            <div className="stat-row" title={RATING_NOTE}>
               <span>Estimated rating</span>
-              <strong>{data.moves ? data.rating : "–"}</strong>
+              <strong>{data.ratedMoves >= MIN_RATED_MOVES ? data.rating : "–"}</strong>
             </div>
+            {data.ratedMoves >= MIN_RATED_MOVES && (
+              <div className="stat-sub">
+                {data.ratingLow}–{data.ratingHigh}
+                {data.ratedMoves < CONFIDENT_RATED_MOVES && " · low confidence"}
+              </div>
+            )}
             <div className="stat-row">
               <span>Accuracy</span>
               <strong>{data.moves ? `${data.accuracy.toFixed(1)}%` : "–"}</strong>
@@ -61,6 +71,8 @@ export default function Summary({ summary, opening, whiteName, blackName, onRevi
           </div>
         ))}
       </div>
+
+      <p className="hint">The estimated rating is a rough guide, not a Chess.com rating.</p>
 
       <button type="button" className="primary full" onClick={onReview}>
         Review game

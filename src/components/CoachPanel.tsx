@@ -42,7 +42,8 @@ export default function CoachPanel({
   onDetail,
 }: Props) {
   const c = move?.classification ?? null;
-  const text = note ?? (thinking ? "Let me take a look at that move..." : (move?.comment ?? COACH_INTRO));
+  const text =
+    note ?? (thinking ? "Let me take a look at that move..." : (move?.comment ?? COACH_INTRO));
 
   return (
     <section className="panel coach" aria-live="polite">
@@ -83,7 +84,13 @@ export default function CoachPanel({
             Retry
           </button>
         )}
-        <button type="button" aria-pressed={bestOn} className={bestOn ? "on" : ""} disabled={!canBest} onClick={onBest}>
+        <button
+          type="button"
+          aria-pressed={bestOn}
+          className={bestOn ? "on" : ""}
+          disabled={!canBest}
+          onClick={onBest}
+        >
           Best move
         </button>
       </div>

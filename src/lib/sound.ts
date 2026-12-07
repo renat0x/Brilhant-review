@@ -4,7 +4,8 @@
  * a short click of noise, a few damped "wood" resonances, and a little room reverb.
  */
 
-export type SoundName = "move" | "capture" | "castle" | "check" | "checkmate" | "promote" | "notify";
+export type SoundName =
+  "move" | "capture" | "castle" | "check" | "checkmate" | "promote" | "notify";
 
 const MUTE_KEY = "brilhant-review:muted";
 
@@ -32,7 +33,9 @@ export function setMuted(value: boolean): void {
 function context(): AudioContext | null {
   try {
     if (!ctx) {
-      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return null;
       ctx = new Ctor();
     }
@@ -83,7 +86,14 @@ const vary = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
  * long the wood rings. The extra partials (2.76x and 5.4x, like a struck wooden bar) are
  * damped faster than the body, which is what makes the sound dry and woody.
  */
-function wood(c: AudioContext, out: AudioNode, t: number, freq: number, gain: number, decay: number) {
+function wood(
+  c: AudioContext,
+  out: AudioNode,
+  t: number,
+  freq: number,
+  gain: number,
+  decay: number,
+) {
   const f = freq * vary(0.04);
   const partials: [number, number, number][] = [
     [1, 1, 1],
@@ -108,7 +118,14 @@ function wood(c: AudioContext, out: AudioNode, t: number, freq: number, gain: nu
 }
 
 /** The very short "tick" of the contact: a few milliseconds of band-passed noise. */
-function click(c: AudioContext, out: AudioNode, t: number, gain: number, freq: number, length = 0.012) {
+function click(
+  c: AudioContext,
+  out: AudioNode,
+  t: number,
+  gain: number,
+  freq: number,
+  length = 0.012,
+) {
   const frames = Math.max(1, Math.floor(c.sampleRate * length));
   const buffer = c.createBuffer(1, frames, c.sampleRate);
   const data = buffer.getChannelData(0);

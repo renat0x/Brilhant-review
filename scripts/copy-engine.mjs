@@ -29,7 +29,9 @@ const js = files.find((f) => /lite-single\.js$/.test(f));
 const wasm = files.find((f) => /lite-single\.wasm$/.test(f));
 
 if (!js || !wasm) {
-  console.error("\n[engine] Could not find the lite single-threaded Stockfish files in node_modules/stockfish.\n");
+  console.error(
+    "\n[engine] Could not find the lite single-threaded Stockfish files in node_modules/stockfish.\n",
+  );
   process.exit(1);
 }
 

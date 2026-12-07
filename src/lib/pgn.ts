@@ -25,13 +25,16 @@ export const EXAMPLE_PGN = `[Event "Opera Game"]
 export function parsePgn(text: string): ParsedGame {
   const trimmed = text.trim();
   if (!trimmed) throw new Error("Paste a game in PGN format first.");
-  if (trimmed.length > MAX_PGN_CHARS) throw new Error("This PGN is too large. Paste a single game.");
+  if (trimmed.length > MAX_PGN_CHARS)
+    throw new Error("This PGN is too large. Paste a single game.");
 
   const chess = new Chess();
   try {
     chess.loadPgn(trimmed);
   } catch {
-    throw new Error("This is not a valid PGN. Paste a full game, for example: 1. e4 e5 2. Nf3 Nc6 ...");
+    throw new Error(
+      "This is not a valid PGN. Paste a full game, for example: 1. e4 e5 2. Nf3 Nc6 ...",
+    );
   }
 
   const history = chess.history({ verbose: true });
@@ -58,6 +61,7 @@ export function parsePgn(text: string): ParsedGame {
     classification: null,
     accuracy: null,
     cpLoss: null,
+    winLoss: null,
     bestUci: null,
     bestSan: null,
     comment: "",

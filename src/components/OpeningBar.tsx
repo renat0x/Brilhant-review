@@ -18,7 +18,10 @@ export default function OpeningBar({ opening, ply }: Props) {
   } else if (opening.leftBook) {
     const { ply: p, san, color } = opening.leftBook;
     const label = `${Math.ceil(p / 2)}${color === "w" ? "." : "..."} ${san}`;
-    note = ply >= p ? `Left theory with ${label}` : `Theory continues to move ${Math.ceil(opening.bookPlies / 2)}`;
+    note =
+      ply >= p
+        ? `Left theory with ${label}`
+        : `Theory continues to move ${Math.ceil(opening.bookPlies / 2)}`;
   } else {
     note = "The whole game is known theory";
   }

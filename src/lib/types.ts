@@ -38,6 +38,7 @@ export interface MoveInfo {
   classification: Classification | null;
   accuracy: number | null; // 0-100
   cpLoss: number | null; // centipawns lost vs. best move (capped)
+  winLoss: number | null; // winning chances lost vs. the best move (percentage points)
   bestUci: string | null; // engine's best move in the position before this move
   bestSan: string | null;
   comment: string; // short sentence from the coach
@@ -79,7 +80,10 @@ export interface OpeningInfo {
 export interface PlayerSummary {
   counts: Record<Classification, number>;
   accuracy: number; // percent
-  rating: number; // estimated
+  rating: number; // estimated (0 when there are too few moves)
+  ratingLow: number; // lower end of the 80% range
+  ratingHigh: number; // upper end of the 80% range
+  ratedMoves: number; // moves the rating is based on
   moves: number;
 }
 

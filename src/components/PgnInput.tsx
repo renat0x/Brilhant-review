@@ -6,10 +6,11 @@ import type { AnalysisProfile, ProfileId } from "../lib/limits";
 interface Props {
   initialText: string;
   error: string | null;
+  notice: string | null;
   onAnalyze: (pgn: string, profile: AnalysisProfile) => void;
 }
 
-export default function PgnInput({ initialText, error, onAnalyze }: Props) {
+export default function PgnInput({ initialText, error, notice, onAnalyze }: Props) {
   const [text, setText] = useState(initialText);
   const [profileId, setProfileId] = useState<ProfileId>(DEFAULT_PROFILE.id);
 
@@ -34,6 +35,7 @@ export default function PgnInput({ initialText, error, onAnalyze }: Props) {
           {error}
         </p>
       )}
+      {notice && <p className="hint shared-notice">{notice}</p>}
       <div className="row">
         <select
           value={profileId}

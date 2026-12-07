@@ -1,7 +1,9 @@
 import { Chess } from "chess.js";
 import { describeMove } from "./coach";
 import { materialDiff } from "./material";
-import { cappedCpFor, winPctFor } from "./score";
+import { estimateRating, gameAccuracy, ratedLosses, volatilityWeights } from "./rating";
+import type { RatedMove } from "./rating";
+import { cappedCpFor, mateLossFloor, whiteWinPct, winPctFor } from "./score";
 import type {
   Classification,
   GameSummary,
@@ -11,10 +13,13 @@ import type {
   PlayerSummary,
   PositionEval,
 } from "./types";
-import { CLASS_ORDER } from "./types";
+import { BAD_CLASSES, CLASS_ORDER } from "./types";
 
 /** Plays the engine line after the move and measures how much material the mover gave up. */
-function sacrificeAmount(move: Pick<MoveInfo, "color" | "fenBefore" | "fenAfter">, afterEval: PositionEval): number {
+function sacrificeAmount(
+  move: Pick<MoveInfo, "color" | "fenBefore" | "fenAfter">,
+  afterEval: PositionEval,
+): number {
   const pv = afterEval.lines[0]?.pv ?? [];
   let k = Math.min(4, pv.length);
   k -= k % 2; // stop right after the mover's own move
@@ -60,6 +65,7 @@ export interface MoveVerdict {
   classification: Classification;
   accuracy: number;
   cpLoss: number;
+  winLoss: number; // winning chances lost (percentage points), after the mate rule
   bestUci: string | null;
   bestSan: string | null;
 }
@@ -78,10 +84,17 @@ export function judgeMove(m: JudgedMove, before: PositionEval, after: PositionEv
   const wAfter = winPctFor(after.lines[0].score, m.color);
   const playedBest = bestUci !== null && m.uci === bestUci;
 
-  const rawLoss = playedBest ? 0 : Math.max(0, wBefore - wAfter);
+  let rawLoss = playedBest ? 0 : Math.max(0, wBefore - wAfter);
   // Don't punish small slips when the game is already decided.
   let loss = rawLoss;
   if ((wBefore >= 95 && wAfter >= 85) || (wBefore <= 10 && wAfter <= 10)) loss = Math.min(loss, 2);
+
+  // Giving up a forced mate (or walking into one) is never harmless, even when far ahead.
+  if (!playedBest) {
+    const floor = mateLossFloor(bestLine.score, after.lines[0].score, m.color, wAfter);
+    loss = Math.max(loss, floor);
+    rawLoss = Math.max(rawLoss, floor);
+  }
 
   const forced = new Chess(m.fenBefore).moves().length === 1;
 
@@ -105,9 +118,13 @@ export function judgeMove(m: JudgedMove, before: PositionEval, after: PositionEv
   return {
     classification,
     accuracy: moveAccuracy(rawLoss),
+    winLoss: loss,
     cpLoss: playedBest
       ? 0
-      : Math.max(0, cappedCpFor(bestLine.score, m.color) - cappedCpFor(after.lines[0].score, m.color)),
+      : Math.max(
+          0,
+          cappedCpFor(bestLine.score, m.color) - cappedCpFor(after.lines[0].score, m.color),
+        ),
     bestUci,
     bestSan: playedBest ? m.san : uciToSan(m.fenBefore, bestUci),
   };
@@ -118,7 +135,11 @@ export function judgeMove(m: JudgedMove, before: PositionEval, after: PositionEv
  * (mutates `game.moves`). `evals[i]` is the evaluation of the position before move i;
  * `evals[i + 1]` is the one after it. Moves inside known opening theory are marked as Book.
  */
-export function classifyMoves(game: ParsedGame, evals: PositionEval[], opening?: OpeningInfo): void {
+export function classifyMoves(
+  game: ParsedGame,
+  evals: PositionEval[],
+  opening?: OpeningInfo,
+): void {
   const bookPlies = opening?.bookPlies ?? 0;
 
   game.moves.forEach((m, i) => {
@@ -130,6 +151,7 @@ export function classifyMoves(game: ParsedGame, evals: PositionEval[], opening?:
     m.classification = isBook ? "book" : verdict.classification;
     m.accuracy = isBook ? 100 : verdict.accuracy;
     m.cpLoss = isBook ? 0 : verdict.cpLoss;
+    m.winLoss = isBook ? 0 : verdict.winLoss;
     m.bestUci = verdict.bestUci;
     m.bestSan = verdict.bestSan;
     m.comment = describeMove({
@@ -157,27 +179,65 @@ function emptyCounts(): Record<Classification, number> {
   return counts;
 }
 
-function summarizePlayer(moves: MoveInfo[]): PlayerSummary {
+/**
+ * Counts, accuracy and estimated rating for one player.
+ * `weights[i]` and `winBefore[i]` belong to the move at index i of the whole game.
+ */
+function summarizePlayer(
+  entries: { move: MoveInfo; weight: number; winBefore: number }[],
+): PlayerSummary {
   const counts = emptyCounts();
-  moves.forEach((m) => {
-    if (m.classification) counts[m.classification]++;
+  entries.forEach(({ move }) => {
+    if (move.classification) counts[move.classification]++;
   });
-  if (moves.length === 0) return { counts, accuracy: 0, rating: 0, moves: 0 };
+  if (entries.length === 0) {
+    return { counts, accuracy: 0, rating: 0, ratingLow: 0, ratingHigh: 0, ratedMoves: 0, moves: 0 };
+  }
 
-  const acc = moves.map((m) => m.accuracy ?? 0);
-  const arithmetic = acc.reduce((s, a) => s + a, 0) / acc.length;
-  const harmonic = acc.length / acc.reduce((s, a) => s + 1 / Math.max(a, 0.5), 0);
-  const accuracy = (arithmetic + harmonic) / 2;
+  const accuracy = gameAccuracy(
+    entries.map((e) => e.move.accuracy ?? 0),
+    entries.map((e) => e.weight),
+  );
 
-  const acpl = moves.reduce((s, m) => s + (m.cpLoss ?? 0), 0) / moves.length;
-  const rating = Math.max(100, Math.min(3200, Math.round((3200 * Math.exp(-0.0125 * acpl)) / 10) * 10));
+  const rated: RatedMove[] = entries.map((e) => ({
+    winLoss: e.move.winLoss ?? 0,
+    winBefore: e.winBefore,
+    book: e.move.classification === "book",
+    forced: e.move.classification === "forced",
+    bad: e.move.classification !== null && BAD_CLASSES.includes(e.move.classification),
+  }));
+  const estimate = estimateRating(ratedLosses(rated));
 
-  return { counts, accuracy, rating, moves: moves.length };
+  return {
+    counts,
+    accuracy,
+    rating: estimate.rating,
+    ratingLow: estimate.low,
+    ratingHigh: estimate.high,
+    ratedMoves: estimate.moves,
+    moves: entries.length,
+  };
 }
 
-export function summarize(moves: MoveInfo[]): GameSummary {
+/**
+ * Summary for both players. `evals[i]` is the evaluation of the position before move i (and
+ * `evals[moves.length]` the final position). Without them, moves count equally and no position
+ * is treated as already decided.
+ */
+export function summarize(moves: MoveInfo[], evals?: PositionEval[]): GameSummary {
+  const usable = evals !== undefined && evals.length === moves.length + 1;
+  const weights = usable
+    ? volatilityWeights(evals.map((e) => whiteWinPct(e.lines[0].score)))
+    : moves.map(() => 1);
+
+  const entries = moves.map((move, i) => ({
+    move,
+    weight: weights[i] ?? 1,
+    winBefore: usable ? winPctFor(evals[i].lines[0].score, move.color) : 50,
+  }));
+
   return {
-    w: summarizePlayer(moves.filter((m) => m.color === "w")),
-    b: summarizePlayer(moves.filter((m) => m.color === "b")),
+    w: summarizePlayer(entries.filter((e) => e.move.color === "w")),
+    b: summarizePlayer(entries.filter((e) => e.move.color === "b")),
   };
 }

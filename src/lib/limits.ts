@@ -24,7 +24,10 @@ export const DEFAULT_PROFILE: AnalysisProfile = PROFILES[1];
 export function limitsFor(profile: AnalysisProfile, legalMoves: number): SearchLimits {
   if (legalMoves <= 1) return { depth: 6, movetimeMs: 100 };
   if (legalMoves <= 3) {
-    return { depth: Math.max(6, profile.depth - 4), movetimeMs: Math.round(profile.movetimeMs / 2) };
+    return {
+      depth: Math.max(6, profile.depth - 4),
+      movetimeMs: Math.round(profile.movetimeMs / 2),
+    };
   }
   return { depth: profile.depth, movetimeMs: profile.movetimeMs };
 }

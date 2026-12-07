@@ -4,7 +4,9 @@ import { CLASS_LABEL, CLASS_SYMBOL } from "../lib/types";
 
 /** Small icons drawn for this project (24 x 24 box). Classes without an icon use text. */
 const ICONS: Partial<Record<Classification, ReactNode>> = {
-  best: <polygon points="12,3.6 14.7,9.3 20.9,10 16.2,14.1 17.6,20.2 12,17 6.4,20.2 7.8,14.1 3.1,10 9.3,9.3" />,
+  best: (
+    <polygon points="12,3.6 14.7,9.3 20.9,10 16.2,14.1 17.6,20.2 12,17 6.4,20.2 7.8,14.1 3.1,10 9.3,9.3" />
+  ),
   excellent: (
     <>
       <rect x="3.6" y="10.6" width="3.4" height="9.4" rx="0.8" />

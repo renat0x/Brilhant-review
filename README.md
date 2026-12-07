@@ -14,6 +14,23 @@ npm run lint
 npm run format
 ```
 
+## Publish on GitHub Pages
+
+This project builds a static site and can be published through the `gh-pages` package.
+The application has no backend: the PGN and Stockfish analysis remain in the visitor's browser.
+
+1. Create a GitHub repository and push this project to its default branch.
+2. Run the following command from the project folder:
+
+   ```bash
+   npm run deploy
+   ```
+
+3. On GitHub, open **Settings → Pages** and select the `gh-pages` branch as the deployment source.
+
+The Vite base path is relative, so the built site works at a GitHub Pages project URL such as
+`https://username.github.io/repository-name/`.
+
 ## Features
 
 - Paste a PGN, or open a shared link.
@@ -30,16 +47,12 @@ npm run format
 - Keys: ← → Home End, F flips the board.
 - Sound effects (move, capture, castle, check, checkmate, promotion, analysis done) are synthesized in the browser with the Web Audio API as wooden, acoustic knocks. No audio files. Toggle with "Sound".
 
-## Publish on GitHub Pages
+## How moves, accuracy and rating are estimated
 
-```
-npm install
-npm run deploy
-```
-
-This builds the site and pushes the `dist` folder to the `gh-pages` branch
-(using the `gh-pages` package). Then, on GitHub, go to
-Settings → Pages and set the source to the `gh-pages` branch.
+- **Winning chances** come from the engine score with the logistic curve published by Lichess. A move is classified by how many percentage points of winning chances it loses: Excellent up to 2, Good up to 5, Inaccuracy up to 10, Mistake up to 20, Blunder above 20. These cut-offs are plausible but NOT verified against Chess.com (its numeric table is not readable on the official help page).
+- **Mate rule:** giving up a forced mate, or walking into one, counts as at least an Inaccuracy (still clearly winning), a Mistake or a Blunder, even when winning chances barely change.
+- **Accuracy** per move uses the Lichess formula. For the whole game, moves are weighted by how volatile the position was, and the result is averaged with the harmonic mean (the method Lichess describes; the window size and weight limits are an approximation). This is not Chess.com's CAPS2, which is unpublished.
+- **Estimated rating** is our own rough heuristic: it uses the average winning chances lost per move, ignoring book moves, forced moves and quiet moves in already decided positions. It is shown with an 80% range, and marked "low confidence" with fewer than 10 counted moves. It is not calibrated on real games and it is not Chess.com's Game Rating.
 
 ## Notes
 

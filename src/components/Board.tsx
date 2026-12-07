@@ -146,9 +146,7 @@ export default function Board({
             aria-label={cell.square}
             onClick={() => onSquareClick(cell.square)}
           >
-            {col === fileIndex && (
-              <span className="coord coord-rank">{cell.square[1]}</span>
-            )}
+            {col === fileIndex && <span className="coord coord-rank">{cell.square[1]}</span>}
             {row === rankIndex && <span className="coord coord-file">{cell.square[0]}</span>}
             {cell.type && cell.color && (
               <div
