@@ -77,9 +77,14 @@ export function parsePgn(text: string): ParsedGame {
 
 /** PGN with an evaluation and a classification comment after every move. */
 export function exportAnnotatedPgn(game: ParsedGame, evals: PositionEval[]): string {
-  const chess = new Chess(game.fens[0]);
+  const startFen = game.fens[0];
+  const chess = new Chess(startFen);
   for (const [k, v] of Object.entries(game.headers)) {
     if (k !== "FEN" && k !== "SetUp") chess.setHeader(k, v);
+  }
+  if (startFen !== START_FEN) {
+    chess.setHeader("SetUp", "1");
+    chess.setHeader("FEN", startFen);
   }
 
   game.moves.forEach((m, i) => {

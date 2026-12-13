@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_K,
   MATE_CP,
   barWhitePercent,
   cappedCpFor,
   formatScore,
   formatSigned,
   isCheckmateScore,
+  kForElo,
   mateFor,
   mateLossFloor,
   whiteWinPct,
@@ -120,5 +122,34 @@ describe("mate helpers", () => {
     expect(mateLossFloor({ cp: 0, mate: 1 }, { cp: 10000, mate: null }, "w", 100)).toBe(0);
     expect(mateLossFloor({ cp: 0, mate: -3 }, { cp: 0, mate: -2 }, "w", 0)).toBe(0);
     expect(mateLossFloor({ cp: 100, mate: null }, { cp: 50, mate: null }, "w", 55)).toBe(0);
+  });
+});
+
+describe("kForElo", () => {
+  it("uses the default curve when the rating is unknown", () => {
+    expect(kForElo(undefined)).toBe(DEFAULT_K);
+    expect(kForElo(Number.NaN)).toBe(DEFAULT_K);
+  });
+
+  it("makes the curve flatter for weaker players, never steeper than the default", () => {
+    expect(kForElo(400)).toBeLessThan(kForElo(1200));
+    expect(kForElo(1200)).toBeLessThan(kForElo(2300));
+    expect(kForElo(2300)).toBe(DEFAULT_K);
+    expect(kForElo(3000)).toBe(DEFAULT_K);
+    expect(kForElo(100)).toBe(kForElo(400));
+  });
+
+  it("gives a weaker player lower winning chances for the same advantage", () => {
+    expect(winPctFor(cp(300), "w", 400)).toBeLessThan(winPctFor(cp(300), "w", 2000));
+    expect(winPctFor(cp(300), "b", 400)).toBeGreaterThan(winPctFor(cp(300), "b", 2000));
+  });
+});
+
+describe("mateLossFloor when already lost", () => {
+  it("is smaller for a move that walks into mate in a position that was already lost", () => {
+    const lost = mateLossFloor(cp(-900), mate(-3), "w", 0, 3);
+    const notLost = mateLossFloor(cp(0), mate(-3), "w", 0, 50);
+    expect(lost).toBeLessThan(notLost);
+    expect(notLost).toBeGreaterThanOrEqual(20);
   });
 });

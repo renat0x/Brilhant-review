@@ -16,7 +16,7 @@ import { analyzeGame, evaluatePosition } from "./lib/analysis";
 import { EvalCache } from "./lib/cache";
 import { describeBest, detailedExplanation } from "./lib/explain";
 import { describeMove } from "./lib/coach";
-import { classifyMoves, judgeMove, summarize } from "./lib/classify";
+import { classifyMoves, judgeMove, playerElo, summarize } from "./lib/classify";
 import { CancelledError, disposeEngine, getEngine } from "./lib/engine";
 import { legalTargets, playMove, playUciMove } from "./lib/explore";
 import { DEFAULT_PROFILE } from "./lib/limits";
@@ -144,7 +144,7 @@ export default function App() {
       setGame(parsed);
       setEvals(results);
       setOpening(found);
-      setSummary(summarize(parsed.moves, results));
+      setSummary(summarize(parsed.moves, results, parsed.headers));
       setNav({ ply: 0, key: 0, forward: false });
       setTab("summary");
       setPhase("ready");
@@ -289,7 +289,11 @@ export default function App() {
         const after = await evaluatePosition(move.fenAfter, profile, engine, evalCache);
         if (token !== tokenRef.current) return;
 
-        const verdict = judgeMove(move, before, after);
+        const verdict = judgeMove(move, before, after, {
+          elo: playerElo(game.headers, move.color),
+          // Only the first explored move follows a move of the real game.
+          opponentLoss: index === 0 ? (game.moves[state.basePly - 1]?.winLoss ?? 0) : 0,
+        });
         const comment = describeMove({
           san: move.san,
           uci: move.uci,
@@ -504,7 +508,11 @@ export default function App() {
       openingName = opening?.namesByPly[ply] ?? null;
     }
     if (!before || !after) return null;
-    if (lastExplore) accuracy = judgeMove(lastExplore, before, after).accuracy;
+    if (lastExplore) {
+      accuracy = judgeMove(lastExplore, before, after, {
+        elo: playerElo(game.headers, lastExplore.color),
+      }).accuracy;
+    }
     return detailedExplanation({
       san: shownMove.san,
       uci: shownMove.uci,

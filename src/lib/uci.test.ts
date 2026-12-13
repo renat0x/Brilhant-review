@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildGoCommand, parseBestMove, parseInfoLine } from "./uci";
+import { buildGoCommand, isSafeFen, parseBestMove, parseInfoLine } from "./uci";
 
 const INFO =
   "info depth 14 seldepth 20 multipv 1 score cp 35 nodes 1000 nps 500000 pv e2e4 e7e5 g1f3";
@@ -60,5 +60,21 @@ describe("buildGoCommand", () => {
 
   it("keeps the limits in a safe range", () => {
     expect(buildGoCommand({ depth: 0, movetimeMs: 1 })).toBe("go depth 1 movetime 50");
+  });
+});
+
+describe("isSafeFen", () => {
+  it("accepts real positions", () => {
+    expect(isSafeFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")).toBe(true);
+    expect(isSafeFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")).toBe(true);
+    expect(isSafeFen("4k3/8/8/8/8/8/8/4K3 w - - 12 57")).toBe(true);
+  });
+
+  it("rejects anything that could carry a second command", () => {
+    expect(isSafeFen("4k3/8/8/8/8/8/8/4K3 w - - 0 1\nsetoption name Hash value 99999")).toBe(false);
+    expect(isSafeFen("4k3/8/8/8/8/8/8/4K3 w - - 0 1; quit")).toBe(false);
+    expect(isSafeFen("4k3/8/8/8/8/8/8/4K3 w - - 0 1 moves e2e4")).toBe(false);
+    expect(isSafeFen("")).toBe(false);
+    expect(isSafeFen("x".repeat(500))).toBe(false);
   });
 });

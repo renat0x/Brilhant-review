@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CONFIDENT_RATED_MOVES,
+  PRIOR_WEIGHT_MOVES,
+  blendWithPrior,
   MIN_RATED_MOVES,
   estimateRating,
   gameAccuracy,
@@ -121,5 +123,39 @@ describe("estimateRating", () => {
     expect(estimateRating([1, 1, 2, 1, 0, 2]).rating).toBeGreaterThan(
       estimateRating([9, 12, 8, 15, 10, 7]).rating,
     );
+  });
+});
+
+describe("blendWithPrior", () => {
+  it("stays at the known rating when there are no moves, and moves to the performance with more", () => {
+    expect(blendWithPrior(2000, 400, 0)).toBe(400);
+    expect(blendWithPrior(2000, 400, 5)).toBeLessThan(blendWithPrior(2000, 400, 80));
+    expect(blendWithPrior(2000, 400, 10000)).toBeGreaterThan(1900);
+  });
+
+  it("is halfway after PRIOR_WEIGHT_MOVES moves", () => {
+    expect(blendWithPrior(1000, 600, PRIOR_WEIGHT_MOVES)).toBe(800);
+  });
+
+  it("never leaves the 100-3200 range", () => {
+    expect(blendWithPrior(5000, 3000, 500)).toBeLessThanOrEqual(3200);
+    expect(blendWithPrior(-500, 100, 500)).toBeGreaterThanOrEqual(100);
+  });
+});
+
+describe("estimateRating with a known rating", () => {
+  const losses = Array.from({ length: 20 }, () => 1);
+
+  it("is pulled towards the known rating", () => {
+    const free = estimateRating(losses);
+    const blended = estimateRating(losses, 500);
+    expect(blended.rating).toBeLessThan(free.rating);
+    expect(blended.rating).toBeGreaterThan(500);
+    expect(blended.low).toBeLessThanOrEqual(blended.rating);
+    expect(blended.high).toBeGreaterThanOrEqual(blended.rating);
+  });
+
+  it("still shows no estimate for too few moves", () => {
+    expect(estimateRating([1, 2], 500).rating).toBe(0);
   });
 });

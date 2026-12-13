@@ -4,7 +4,7 @@ import { CONFIDENT_RATED_MOVES, MIN_RATED_MOVES } from "../lib/rating";
 import ClassBadge from "./ClassBadge";
 
 const RATING_NOTE =
-  "A rough estimate from the average loss of winning chances. It is not a Chess.com rating.";
+  "A rough estimate from the average loss of winning chances, blended with the rating in the PGN when there is one. It is not a Chess.com rating.";
 
 interface Props {
   summary: GameSummary;

@@ -1,5 +1,14 @@
+import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
-import { classifyLoss, classifyMoves, judgeMove, moveAccuracy, summarize } from "./classify";
+import {
+  classifyLoss,
+  classifyMoves,
+  judgeMove,
+  moveAccuracy,
+  playerElo,
+  sacrificeAmount,
+  summarize,
+} from "./classify";
 import type { MoveInfo, ParsedGame, PositionEval } from "./types";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -31,6 +40,19 @@ function makeMove(over: Partial<MoveInfo> = {}): MoveInfo {
     comment: "",
     ...over,
   };
+}
+
+/** White queen goes to d6, where a pawn takes it: a move that loses material. */
+function hangingQueen() {
+  const fenBefore = "4k3/4p3/8/8/8/8/8/3QK3 w - - 0 1";
+  const chess = new Chess(fenBefore);
+  chess.move("Qd6");
+  const m = makeMove({ uci: "d1d6", san: "Qd6", fenBefore, fenAfter: chess.fen() });
+  const before = ev(300, ["d1d2"]);
+  const after: PositionEval = {
+    lines: [{ score: { cp: -300, mate: null }, pv: ["e7d6", "e1e2"] }],
+  };
+  return { m, before, after };
 }
 
 describe("classifyLoss", () => {
@@ -65,13 +87,25 @@ describe("judgeMove", () => {
     expect(judgeMove(m, before, ev(0)).classification).toBe("good");
     expect(judgeMove(m, before, ev(-40)).classification).toBe("inaccuracy");
     expect(judgeMove(m, before, ev(-150)).classification).toBe("mistake");
-    expect(judgeMove(m, before, ev(-300)).classification).toBe("blunder");
+  });
+
+  it("calls a big drop without lost material or mate a Mistake, not a Blunder", () => {
+    const m = makeMove({ uci: "a2a3", san: "a3", fenAfter: AFTER_A3 });
+    expect(judgeMove(m, ev(30, ["e2e4"]), ev(-300)).classification).toBe("mistake");
+  });
+
+  it("calls a big drop that loses material a Blunder", () => {
+    const { m, before, after } = hangingQueen();
+    const v = judgeMove(m, before, after);
+    expect(v.classification).toBe("blunder");
+    expect(sacrificeAmount(m, after, 2)).toBe(9);
   });
 
   it("sees a Black move from Black's point of view", () => {
     const m = makeMove({ color: "b", uci: "a7a6", san: "a6" });
     const v = judgeMove(m, ev(0, ["e7e5"]), ev(300));
-    expect(v.classification).toBe("blunder");
+    expect(v.classification).toBe("mistake");
+    expect(v.winLoss).toBeGreaterThan(20);
   });
 
   it("marks a single legal move as Forced", () => {
@@ -103,6 +137,128 @@ describe("judgeMove", () => {
     const v = judgeMove(makeMove(), mate1, ev(10000));
     expect(v.classification).toBe("best");
     expect(v.winLoss).toBe(0);
+  });
+});
+
+describe("Miss", () => {
+  const quiet = () => makeMove({ uci: "a2a3", san: "a3", fenAfter: AFTER_A3 });
+
+  it("is a move that fails to punish the opponent's mistake", () => {
+    // White could be clearly better (+3.0) but plays a quiet move and is only equal.
+    const v = judgeMove(quiet(), ev(300, ["e2e4"]), ev(0), { opponentLoss: 20 });
+    expect(v.classification).toBe("miss");
+  });
+
+  it("is an ordinary inaccuracy or mistake when the opponent had not erred", () => {
+    const v = judgeMove(quiet(), ev(300, ["e2e4"]), ev(0), { opponentLoss: 0 });
+    expect(v.classification).toBe("mistake");
+  });
+
+  it("is not used when the best move would not have been winning anyway", () => {
+    const v = judgeMove(quiet(), ev(20, ["e2e4"]), ev(-60), { opponentLoss: 20 });
+    expect(v.classification).not.toBe("miss");
+  });
+
+  it("is not used for the best move or for a move that loses material", () => {
+    expect(
+      judgeMove(makeMove(), ev(300, ["e2e4"]), ev(300), { opponentLoss: 20 }).classification,
+    ).toBe("best");
+    const { m, before, after } = hangingQueen();
+    expect(judgeMove(m, before, after, { opponentLoss: 20 }).classification).toBe("blunder");
+  });
+
+  it("is used when a mate in one was on the board and not played", () => {
+    const mate1: PositionEval = { lines: [{ score: { cp: 0, mate: 1 }, pv: ["e2e4"] }] };
+    const v = judgeMove(quiet(), mate1, ev(900));
+    expect(v.classification).toBe("miss");
+  });
+
+  it("is not used when another move also gives checkmate", () => {
+    const mate1: PositionEval = { lines: [{ score: { cp: 0, mate: 1 }, pv: ["e2e4"] }] };
+    const v = judgeMove(quiet(), mate1, ev(10000));
+    expect(v.classification).not.toBe("miss");
+  });
+
+  it("is filled in by classifyMoves from the opponent's previous move", () => {
+    const blackBlunder = makeMove({
+      color: "b",
+      uci: "a7a6",
+      san: "a6",
+      fenBefore: AFTER_E4,
+      fenAfter: AFTER_E4,
+    });
+    const whiteQuiet = makeMove({ uci: "a2a3", san: "a3", fenAfter: AFTER_A3 });
+    const game: ParsedGame = {
+      moves: [blackBlunder, whiteQuiet],
+      fens: [AFTER_E4, AFTER_E4, AFTER_A3],
+      headers: {},
+      pgn: "1... a6 2. a3",
+    };
+    // Black's move throws away 3 pawns; White (now +3) answers with a quiet move and is equal.
+    classifyMoves(game, [ev(0, ["e7e5"]), ev(300, ["e2e4"]), ev(0)]);
+    expect(game.moves[0].classification).toBe("mistake");
+    expect(game.moves[1].classification).toBe("miss");
+    expect(game.moves[1].comment).toContain("punish");
+  });
+});
+
+describe("Brilliant", () => {
+  // A queen sacrifice that leads to checkmate (Morphy's 16.Qb8+ in the Opera Game).
+  const game = new Chess();
+  game.loadPgn(
+    "1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 " +
+      "9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 " +
+      "15. Bxd7+ Nxd7",
+  );
+  const fenBefore = game.fen();
+  game.move("Qb8+");
+  const fenAfter = game.fen();
+  const sac = makeMove({ uci: "b3b8", san: "Qb8+", fenBefore, fenAfter });
+  const line = (cp: number, pv: string[], mate: number | null = null) => ({
+    score: { cp, mate },
+    pv,
+  });
+  const after: PositionEval = { lines: [line(0, ["d7b8", "d1d8"], 1)] };
+
+  it("is a good piece sacrifice when no other move wins as clearly", () => {
+    const before: PositionEval = {
+      lines: [line(0, ["b3b8", "d7b8"], 2), line(150, ["d1d3"])],
+    };
+    expect(judgeMove(sac, before, after).classification).toBe("brilliant");
+  });
+
+  it("is not brilliant when another move wins just as clearly", () => {
+    const before: PositionEval = {
+      lines: [line(0, ["b3b8"], 2), line(0, ["d1d3"], 3)],
+    };
+    expect(judgeMove(sac, before, after).classification).not.toBe("brilliant");
+  });
+
+  it("is not brilliant without a sacrifice", () => {
+    const quiet = makeMove({ uci: "e2e4", san: "e4" });
+    const before: PositionEval = { lines: [line(50, ["e2e4"]), line(-100, ["a2a3"])] };
+    expect(judgeMove(quiet, before, ev(50, ["e7e5", "g1f3"])).classification).not.toBe("brilliant");
+  });
+
+  it("is not brilliant when the sacrifice leaves the mover in a bad position", () => {
+    const before: PositionEval = { lines: [line(0, ["b3b8"]), line(-300, ["d1d3"])] };
+    const bad: PositionEval = { lines: [line(-400, ["d7b8", "d1d8"])] };
+    expect(judgeMove(sac, before, bad).classification).not.toBe("brilliant");
+  });
+});
+
+describe("playerElo", () => {
+  it("reads the rating from the PGN tags", () => {
+    expect(playerElo({ WhiteElo: "420", BlackElo: "1500" }, "w")).toBe(420);
+    expect(playerElo({ WhiteElo: "420", BlackElo: "1500" }, "b")).toBe(1500);
+  });
+
+  it("ignores missing or odd values", () => {
+    expect(playerElo({}, "w")).toBeUndefined();
+    expect(playerElo({ WhiteElo: "?" }, "w")).toBeUndefined();
+    expect(playerElo({ WhiteElo: "0" }, "w")).toBeUndefined();
+    expect(playerElo({ WhiteElo: "99999" }, "w")).toBeUndefined();
+    expect(playerElo({ WhiteElo: "12abc" }, "w")).toBeUndefined();
   });
 });
 

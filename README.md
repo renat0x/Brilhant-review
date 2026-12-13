@@ -34,7 +34,7 @@ The Vite base path is relative, so the built site works at a GitHub Pages projec
 ## Features
 
 - Paste a PGN, or open a shared link.
-- Move classes: Brilliant (!!), Great (!), Best, Excellent, Good, Inaccuracy (?!), Mistake (?), Blunder (??), Forced, Book.
+- Move classes: Brilliant (!!), Great (!), Best, Excellent, Good, Inaccuracy (?!), Mistake (?), Miss (Ø), Blunder (??), Forced, Book.
 - A small icon on the top-right corner of the destination square of each move.
 - "Best move" button: draws the engine's best move as an arrow and Ollie explains it. Nothing is shown before you ask.
 - Star button next to Ollie: a detailed explanation of the current move.
@@ -49,15 +49,22 @@ The Vite base path is relative, so the built site works at a GitHub Pages projec
 
 ## How moves, accuracy and rating are estimated
 
-- **Winning chances** come from the engine score with the logistic curve published by Lichess. A move is classified by how many percentage points of winning chances it loses: Excellent up to 2, Good up to 5, Inaccuracy up to 10, Mistake up to 20, Blunder above 20. These cut-offs are plausible but NOT verified against Chess.com (its numeric table is not readable on the official help page).
-- **Mate rule:** giving up a forced mate, or walking into one, counts as at least an Inaccuracy (still clearly winning), a Mistake or a Blunder, even when winning chances barely change.
-- **Accuracy** per move uses the Lichess formula. For the whole game, moves are weighted by how volatile the position was, and the result is averaged with the harmonic mean (the method Lichess describes; the window size and weight limits are an approximation). This is not Chess.com's CAPS2, which is unpublished.
-- **Estimated rating** is our own rough heuristic: it uses the average winning chances lost per move, ignoring book moves, forced moves and quiet moves in already decided positions. It is shown with an 80% range, and marked "low confidence" with fewer than 10 counted moves. It is not calibrated on real games and it is not Chess.com's Game Rating.
+Confirmed from Chess.com's public pages (Help: "How are moves classified?", the "New Classification System in Game Review" announcement, Terms: Game Review) versus our own approximations:
+
+- **Winning chances** come from the engine score with the logistic curve published by Lichess, flattened for low ratings when the PGN has an Elo (Chess.com says its thresholds depend on rating; the exact curve is unpublished, so this is an approximation). A move is classified by the winning chances it loses: Excellent up to 2 points, Good up to 5, Inaccuracy up to 10, Mistake up to 20, Blunder above 20 (these cut-offs follow Chess.com's expected-points table).
+- **Blunder** also needs a real consequence: material lost within the next 4 plies, or a forced mate allowed. Otherwise it is shown as a Mistake (as in Chess.com's announcement).
+- **Miss (Ø):** the opponent just made a mistake (lost 5+ points), you were clearly better, and your move lost 5+ points, so you did not punish it. A forced mate in 1 that is not played is also a Miss. The numeric thresholds are our approximation.
+- **Brilliant (!!):** a best or near-best move that sacrifices material (2+ pawns of value, 3+ at 1800 Elo and above), leaves you in a good position, and where the best alternative was not already winning outright. This follows Chess.com's description; the exact rule is unpublished.
+- **Mate rule:** giving up a forced mate, or walking into one, costs at least an Inaccuracy, a Mistake or a Blunder, even when winning chances barely change. Already lost positions are penalised less.
+- **Accuracy** per move uses the Lichess formula. For the whole game, moves are weighted by how volatile the position was, and the result is averaged with the harmonic mean. This is not Chess.com's CAPS2, which is unpublished.
+- **Estimated rating** is our own rough heuristic from the average winning chances lost per move, ignoring book moves, forced moves and quiet moves in decided positions. When the PGN has a rating, the estimate is blended with it. It is shown with an 80% range and is not a Chess.com rating.
+- **Calibration:** `src/lib/calibration.test.ts` compares one game against Chess.com's numbers, and checks Brilliant on two famous games (Opera Game, Immortal Game) analysed locally with Stockfish. Accuracy for the weaker side can still differ by several points from Chess.com.
 
 ## Notes
 
 - Promotions in exploration are always a queen.
 - The opening book is small and has no ECO codes.
+- The production build adds a Content-Security-Policy meta tag (same-origin only, no external requests).
 
 ## Credits
 

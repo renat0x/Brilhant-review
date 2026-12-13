@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Classification } from "../lib/types";
-import { CLASS_LABEL, CLASS_SYMBOL } from "../lib/types";
+import { CLASS_HINT, CLASS_LABEL, CLASS_SYMBOL } from "../lib/types";
 
 /** Small icons drawn for this project (24 x 24 box). Classes without an icon use text. */
 const ICONS: Partial<Record<Classification, ReactNode>> = {
@@ -32,7 +32,10 @@ interface Props {
 export default function ClassBadge({ type, size = "md" }: Props) {
   const symbol = CLASS_SYMBOL[type];
   return (
-    <span className={`badge badge-${type} badge-${size}`} title={CLASS_LABEL[type]}>
+    <span
+      className={`badge badge-${type} badge-${size}`}
+      title={`${CLASS_LABEL[type]}: ${CLASS_HINT[type]}`}
+    >
       {symbol ?? (
         <svg viewBox="0 0 24 24" className="badge-icon" aria-hidden="true">
           {ICONS[type]}

@@ -52,6 +52,10 @@ function opening(san: string, ply: number, best: string | null, c: Classificatio
       return best ? `${san} is an inaccuracy. ${best} was better.` : `${san} is an inaccuracy.`;
     case "mistake":
       return best ? `${san} is a mistake. Consider ${best} instead.` : `${san} is a mistake.`;
+    case "miss":
+      return best
+        ? `${san} misses the chance to punish your opponent's mistake. ${best} was stronger.`
+        : `${san} misses the chance to punish your opponent's mistake.`;
     case "blunder":
       return best ? `${san} is a blunder! ${best} was needed.` : `${san} is a blunder!`;
     case "forced":
@@ -86,7 +90,10 @@ function extra(input: CoachInput): string | null {
     const end = playUci(input.fenAfter, [reply]);
     if (end) {
       const swing = materialDiff(end, color) - materialDiff(input.fenBefore, color);
-      if (swing <= -3 && (c === "inaccuracy" || c === "mistake" || c === "blunder")) {
+      if (
+        swing <= -3 &&
+        (c === "inaccuracy" || c === "mistake" || c === "miss" || c === "blunder")
+      ) {
         return `This loses ${pieceName(-swing)}.`;
       }
       if (swing >= 3 && (c === "brilliant" || c === "great" || c === "best" || c === "excellent")) {

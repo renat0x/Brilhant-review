@@ -2,3 +2,4 @@ dist
 node_modules
 public/stockfish
 package-lock.json
+src/lib/fixtures/*.evals.json

@@ -5,8 +5,8 @@
  * per-move accuracies, averaged with their harmonic mean. The window size and the weight limits
  * below are an approximation of that description, not a copy of Chess.com's (unpublished) CAPS2.
  *
- * The estimated rating is OUR OWN heuristic. It is not calibrated against real games and it is
- * not Chess.com's Game Rating.
+ * The estimated rating is OUR OWN heuristic. It is only roughly calibrated on one reference game
+ * and it is not Chess.com's Game Rating.
  */
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -87,8 +87,24 @@ export interface RatingEstimate {
   moves: number; // how many moves the estimate is based on
 }
 
-/** Estimated rating with an 80% range that gets wider when there are few moves. */
-export function estimateRating(losses: number[]): RatingEstimate {
+/**
+ * How many rated moves the player's known rating is "worth" when it is blended with the
+ * performance in this one game. A single game says little, so the estimate stays near the
+ * known rating unless the game was long and clearly different.
+ */
+export const PRIOR_WEIGHT_MOVES = 18;
+
+/** Pulls a performance rating towards the player's known rating, more so for fewer moves. */
+export function blendWithPrior(performance: number, prior: number, moves: number): number {
+  const w = moves / (moves + PRIOR_WEIGHT_MOVES);
+  return clamp(Math.round((prior + w * (performance - prior)) / 10) * 10, 100, TOP_RATING);
+}
+
+/**
+ * Estimated rating with an 80% range that gets wider when there are few moves.
+ * With `knownRating` (from the PGN) the estimate is blended with it, see `blendWithPrior`.
+ */
+export function estimateRating(losses: number[], knownRating?: number): RatingEstimate {
   const n = losses.length;
   if (n < MIN_RATED_MOVES) return { rating: 0, low: 0, high: 0, moves: n };
 
@@ -97,10 +113,14 @@ export function estimateRating(losses: number[]): RatingEstimate {
   const se = Math.max(Math.sqrt(variance / n), 0.5);
   const z = 1.28;
 
+  const rating = ratingFromLoss(mean);
+  const low = ratingFromLoss(mean + z * se);
+  const high = ratingFromLoss(mean - z * se);
+  if (knownRating === undefined) return { rating, low, high, moves: n };
   return {
-    rating: ratingFromLoss(mean),
-    low: ratingFromLoss(mean + z * se),
-    high: ratingFromLoss(mean - z * se),
+    rating: blendWithPrior(rating, knownRating, n),
+    low: blendWithPrior(low, knownRating, n),
+    high: blendWithPrior(high, knownRating, n),
     moves: n,
   };
 }

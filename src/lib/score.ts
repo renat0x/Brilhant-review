@@ -12,15 +12,36 @@ export function scoreToCp(s: Score): number {
   return s.cp;
 }
 
-/** White's winning chances in percent (0-100), logistic model. */
-export function whiteWinPct(s: Score): number {
-  const cp = scoreToCp(s);
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+/** Steepness of the logistic curve for strong players (the Lichess model). */
+export const DEFAULT_K = 0.00368208;
+
+/** Ratings between these limits get a flatter curve; outside them the limit value is used. */
+const LOW_ELO = 400;
+const HIGH_ELO = 2300;
+/** At LOW_ELO the curve is this share as steep as DEFAULT_K. */
+export const LOW_ELO_FACTOR = 0.9;
+
+/**
+ * Steepness of the winning-chances curve for a player of the given rating. A small advantage
+ * is worth less in the games of weaker players, because they often fail to use it. Chess.com
+ * does the same (its Expected Points depend on the rating), but its curve is not published:
+ * this one is our own approximation. Without a rating the default curve is used.
+ */
+export function kForElo(elo?: number): number {
+  if (elo === undefined || !Number.isFinite(elo)) return DEFAULT_K;
+  const t = Math.max(0, Math.min(1, (elo - LOW_ELO) / (HIGH_ELO - LOW_ELO)));
+  return DEFAULT_K * (LOW_ELO_FACTOR + (1 - LOW_ELO_FACTOR) * t);
 }
 
-/** Winning chances of the given side, in percent. */
-export function winPctFor(s: Score, color: Color): number {
-  const w = whiteWinPct(s);
+/** White's winning chances in percent (0-100), logistic model. */
+export function whiteWinPct(s: Score, elo?: number): number {
+  const cp = scoreToCp(s);
+  return 50 + 50 * (2 / (1 + Math.exp(-kForElo(elo) * cp)) - 1);
+}
+
+/** Winning chances of the given side, in percent. `elo` is that side's rating, if known. */
+export function winPctFor(s: Score, color: Color, elo?: number): number {
+  const w = whiteWinPct(s, elo);
   return color === "w" ? w : 100 - w;
 }
 
@@ -67,15 +88,24 @@ export function mateFor(s: Score, color: Color): number | null {
 
 /**
  * Minimum loss of winning chances (percentage points) for a move that throws away a forced mate
- * or walks into one. Without this, giving up a mate while still far ahead would look harmless,
+ * or walks into one. Without this, giving up a forced mate while still far ahead would look harmless,
  * because winning chances are already close to 100%.
- * `wAfter` is the mover's winning chances after the move.
+ * `wBefore` and `wAfter` are the mover's winning chances before (with best play) and after the move.
  */
-export function mateLossFloor(before: Score, after: Score, color: Color, wAfter: number): number {
+export function mateLossFloor(
+  before: Score,
+  after: Score,
+  color: Color,
+  wAfter: number,
+  wBefore = 50,
+): number {
   if (isCheckmateScore(after)) return 0; // the move itself delivers mate
   const mb = mateFor(before, color);
   const ma = mateFor(after, color);
-  if (ma !== null && ma < 0 && (mb === null || mb > 0)) return 25; // walks into a forced mate
+  if (ma !== null && ma < 0 && (mb === null || mb > 0)) {
+    // Already lost before the move: a mistake, not the move that threw the game away.
+    return wBefore <= 10 ? 12 : 25;
+  }
   if (mb !== null && mb > 0 && ma === null) {
     if (wAfter >= 90) return 6; // inaccuracy: mate missed, but still clearly winning
     if (wAfter >= 65) return 12; // mistake

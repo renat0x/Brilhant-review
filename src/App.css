@@ -19,6 +19,7 @@
   --c-book: #b08d6a;
   --c-inaccuracy: #e8c547;
   --c-mistake: #ee9a3b;
+  --c-miss: #d9774a;
   --c-blunder: #e0564f;
   --c-forced: #8f939c;
 
@@ -417,6 +418,10 @@ textarea {
 }
 .badge-mistake {
   background: var(--c-mistake);
+}
+.badge-miss {
+  background: var(--c-miss);
+  color: #fff;
 }
 .badge-blunder {
   background: var(--c-blunder);

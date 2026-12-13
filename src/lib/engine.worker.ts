@@ -2,7 +2,7 @@
 // speaks UCI with it, and only sends short, typed messages to the page.
 import type { FromWorker, SearchLimits, ToWorker } from "./engineMessages";
 import type { EngineLine } from "./types";
-import { buildGoCommand, parseBestMove, parseInfoLine } from "./uci";
+import { buildGoCommand, isSafeFen, parseBestMove, parseInfoLine } from "./uci";
 
 const ctx = self as unknown as {
   postMessage(message: FromWorker): void;
@@ -102,6 +102,10 @@ function analyze(id: number, fen: string, limits: SearchLimits): void {
   }
   if (job) {
     fail("The engine is busy with another position.", id, false);
+    return;
+  }
+  if (!isSafeFen(fen)) {
+    fail("This position could not be read.", id, false);
     return;
   }
   job = { id, whiteToMove: fen.split(" ")[1] !== "b", lines: new Map(), depth: 0 };

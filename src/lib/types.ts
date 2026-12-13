@@ -23,6 +23,7 @@ export type Classification =
   | "good"
   | "inaccuracy"
   | "mistake"
+  | "miss"
   | "blunder"
   | "forced"
   | "book";
@@ -100,6 +101,7 @@ export const CLASS_ORDER: Classification[] = [
   "good",
   "inaccuracy",
   "mistake",
+  "miss",
   "blunder",
   "forced",
   "book",
@@ -113,6 +115,7 @@ export const CLASS_LABEL: Record<Classification, string> = {
   good: "Good",
   inaccuracy: "Inaccuracy",
   mistake: "Mistake",
+  miss: "Miss",
   blunder: "Blunder",
   forced: "Forced",
   book: "Book",
@@ -124,7 +127,25 @@ export const CLASS_SYMBOL: Partial<Record<Classification, string>> = {
   great: "!",
   inaccuracy: "?!",
   mistake: "?",
+  miss: "Ø",
   blunder: "??",
 };
 
-export const BAD_CLASSES: Classification[] = ["inaccuracy", "mistake", "blunder"];
+/** One-line explanation of every class, shown as a tooltip. */
+export const CLASS_HINT: Record<Classification, string> = {
+  brilliant:
+    "A good piece sacrifice: the best or nearly best move, in a position you are not already winning.",
+  great: "A critical move: the only good move, or one that turns the game around.",
+  best: "The engine's first choice.",
+  excellent: "Almost as good as the best move.",
+  good: "A fine move that gives up a little.",
+  inaccuracy: "A move that is clearly weaker than the best one.",
+  mistake: "A move that gives away a lot.",
+  miss: "A move that missed the chance to punish your opponent's mistake.",
+  blunder:
+    "A move that loses material or allows a forced checkmate, and changes the result of the game.",
+  forced: "The only legal move.",
+  book: "A move from known opening theory.",
+};
+
+export const BAD_CLASSES: Classification[] = ["inaccuracy", "mistake", "miss", "blunder"];

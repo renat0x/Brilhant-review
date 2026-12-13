@@ -56,3 +56,14 @@ export function buildGoCommand(limits: SearchLimits): string {
   const time = Math.max(50, Math.round(limits.movetimeMs));
   return `go depth ${depth} movetime ${time}`;
 }
+
+/**
+ * True if the text looks like a FEN and holds nothing else. The engine is driven by text
+ * commands, so a value with a line break could smuggle in a second command.
+ */
+export function isSafeFen(fen: string): boolean {
+  return (
+    fen.length <= 100 &&
+    /^[prnbqkPRNBQK1-8/]+ [wb] (?:-|[KQkqA-Ha-h]{1,4}) (?:-|[a-h][36]) \d{1,3} \d{1,4}$/.test(fen)
+  );
+}
