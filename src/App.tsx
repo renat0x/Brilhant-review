@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import Board from "./components/Board";
-import type { SlideInfo } from "./components/Board";
+import type { BoardArrow, GhostPiece, SlideInfo } from "./components/Board";
 import Controls from "./components/Controls";
 import CoachDetail from "./components/CoachDetail";
 import CoachPanel from "./components/CoachPanel";
+import type { DemoControls } from "./components/CoachPanel";
+import DemoStrip from "./components/DemoStrip";
+import type { StripMove } from "./components/DemoStrip";
 import EvalBar from "./components/EvalBar";
 import ExplorePanel from "./components/ExplorePanel";
 import MoveList from "./components/MoveList";
@@ -18,13 +21,16 @@ import { describeBest, detailedExplanation } from "./lib/explain";
 import { describeMove } from "./lib/coach";
 import { classifyMoves, judgeMove, playerElo, summarize } from "./lib/classify";
 import { CancelledError, disposeEngine, getEngine } from "./lib/engine";
-import { legalTargets, playMove, playUciMove } from "./lib/explore";
+import { buildDemo, countSteps, STEP_MS } from "./lib/demo";
+import type { Demo, DemoInput } from "./lib/demo";
+import { legalTargets, numberedMoves, playMove, playUciMove, rookMoveFor } from "./lib/explore";
 import { DEFAULT_PROFILE } from "./lib/limits";
 import { isMuted, playSound, setMuted, soundForSan } from "./lib/sound";
 import type { AnalysisProfile } from "./lib/limits";
 import { detectOpening } from "./lib/openings";
 import { buildShareLink, exportAnnotatedPgn, parsePgn, readSharedPgn, START_FEN } from "./lib/pgn";
 import type { ExploreMove, GameSummary, OpeningInfo, ParsedGame, PositionEval } from "./lib/types";
+import type { PieceType } from "./components/Piece";
 import { BAD_CLASSES } from "./lib/types";
 
 type Phase = "input" | "analyzing" | "ready" | "error";
@@ -42,6 +48,34 @@ interface Explore {
 }
 
 const evalCache = new EvalCache();
+
+/** Ollie's demonstration while it runs: where it is, and whether it is playing. */
+interface DemoState {
+  demo: Demo;
+  chapter: number;
+  step: number;
+  playing: boolean;
+  tick: number; // changes with every step, so the animations restart
+}
+
+/** The demonstration one step further (stops at the end). */
+function forward(s: DemoState, tick: number): DemoState {
+  const steps = s.demo.chapters[s.chapter].steps.length;
+  if (s.step + 1 < steps) return { ...s, step: s.step + 1, tick };
+  if (s.chapter + 1 < s.demo.chapters.length)
+    return { ...s, chapter: s.chapter + 1, step: 0, tick };
+  return { ...s, playing: false };
+}
+
+/** The demonstration one step back. */
+function backward(s: DemoState, tick: number): DemoState {
+  if (s.step > 0) return { ...s, step: s.step - 1, tick };
+  if (s.chapter > 0) {
+    const chapter = s.chapter - 1;
+    return { ...s, chapter, step: s.demo.chapters[chapter].steps.length - 1, tick };
+  }
+  return s;
+}
 
 function toUci(from: string, to: string) {
   return { from, to };
@@ -75,6 +109,7 @@ export default function App() {
   const [retryNote, setRetryNote] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [muted, setMutedState] = useState(isMuted());
+  const [demoState, setDemoState] = useState<DemoState | null>(null);
 
   const profileRef = useRef<AnalysisProfile>(DEFAULT_PROFILE);
   const textRef = useRef("");
@@ -109,6 +144,7 @@ export default function App() {
       return;
     }
 
+    setDemoState(null);
     textRef.current = pgnText;
     profileRef.current = profile;
     const run = ++runRef.current;
@@ -168,6 +204,7 @@ export default function App() {
   };
 
   const newGame = () => {
+    setDemoState(null);
     runRef.current++;
     tokenRef.current++;
     setExplore(null);
@@ -203,6 +240,7 @@ export default function App() {
   const goTo = useCallback(
     (target: number) => {
       const next = Math.max(0, Math.min(total, target));
+      setDemoState(null);
       clearExplore();
       setNav((n) => ({ ply: next, key: ++slideKeyRef.current, forward: next === n.ply + 1 }));
     },
@@ -227,7 +265,22 @@ export default function App() {
     soundFen.current = shownFen;
   }, [phase, shownSan, shownFen]);
 
-  const displayFen = lastExplore ? lastExplore.fenAfter : (game?.fens[ply] ?? START_FEN);
+  const demoStep = demoState
+    ? (demoState.demo.chapters[demoState.chapter]?.steps[demoState.step] ?? null)
+    : null;
+
+  // Sounds for the moves of the demonstration.
+  const demoSan = demoStep?.san ?? null;
+  const demoTick = demoState?.tick ?? 0;
+  useEffect(() => {
+    if (demoSan) playSound(soundForSan(demoSan));
+  }, [demoSan, demoTick]);
+
+  const displayFen = demoStep
+    ? demoStep.fen
+    : lastExplore
+      ? lastExplore.fenAfter
+      : (game?.fens[ply] ?? START_FEN);
 
   const displayEval: PositionEval | null = useMemo(() => {
     if (phase !== "ready") return null;
@@ -238,6 +291,7 @@ export default function App() {
   // The bar keeps the previous score while an explored move is still being evaluated.
   const barScore = useMemo(() => {
     if (phase !== "ready") return null;
+    if (demoStep) return demoStep.score;
     if (displayEval) return displayEval.lines[0]?.score ?? null;
     if (explore) {
       const prev =
@@ -247,7 +301,7 @@ export default function App() {
       return prev?.lines[0]?.score ?? null;
     }
     return null;
-  }, [phase, displayEval, explore, evals]);
+  }, [phase, demoStep, displayEval, explore, evals]);
 
   // The best move is only shown when the user asks for it with the "Best move" button.
   useEffect(() => {
@@ -256,12 +310,34 @@ export default function App() {
 
   const engineBest = displayEval?.lines[0]?.pv[0] ?? null;
   const bestUci = bestShown ? engineBest : null;
-  const arrow = bestUci ? toUci(bestUci.slice(0, 2), bestUci.slice(2, 4)) : null;
+  const arrows: BoardArrow[] = demoStep
+    ? demoStep.arrows
+    : bestUci
+      ? [{ ...toUci(bestUci.slice(0, 2), bestUci.slice(2, 4)), tone: "best" }]
+      : [];
 
-  const slide: SlideInfo | null = explore
-    ? slideExplore
-    : gameMove && nav.forward
-      ? { from: gameMove.from, to: gameMove.to, key: nav.key }
+  const slide: SlideInfo | null = demoStep
+    ? demoStep.from && demoStep.to
+      ? { from: demoStep.from, to: demoStep.to, key: demoTick, also: demoStep.also }
+      : null
+    : explore
+      ? slideExplore
+      : gameMove && nav.forward
+        ? {
+            from: gameMove.from,
+            to: gameMove.to,
+            key: nav.key,
+            also: rookMoveFor(gameMove.san, gameMove.color),
+          }
+        : null;
+  const ghost: GhostPiece | null =
+    demoStep?.captured && demoStep.from
+      ? {
+          square: demoStep.captured.square,
+          type: demoStep.captured.type as PieceType,
+          color: demoStep.captured.color,
+          key: demoTick,
+        }
       : null;
 
   const targets = useMemo(
@@ -359,6 +435,7 @@ export default function App() {
   };
 
   const playLine = (ucis: string[]) => {
+    setDemoState(null);
     setPlayMode(true);
     setTab("moves");
     let fen = displayFen;
@@ -387,7 +464,7 @@ export default function App() {
   }, [explore]);
 
   const onSquareClick = (square: string) => {
-    if (phase !== "ready" || !playMode) return;
+    if (phase !== "ready" || !playMode || demoState) return;
     if (selected && targets.includes(square)) {
       tryMove(selected, square);
       return;
@@ -409,6 +486,27 @@ export default function App() {
     setRetryNote(note);
   };
 
+  const stopDemo = useCallback(() => setDemoState(null), []);
+
+  const stepDemo = useCallback((dir: 1 | -1) => {
+    setDemoState((s) =>
+      s ? (dir === 1 ? forward(s, ++slideKeyRef.current) : backward(s, ++slideKeyRef.current)) : s,
+    );
+  }, []);
+
+  const toggleDemo = useCallback(() => {
+    setDemoState((s) => {
+      if (!s) return s;
+      if (s.playing) return { ...s, playing: false };
+      const last = s.demo.chapters.length - 1;
+      const atEnd = s.chapter === last && s.step === s.demo.chapters[last].steps.length - 1;
+      const tick = ++slideKeyRef.current;
+      return atEnd
+        ? { ...s, chapter: 0, step: 0, playing: true, tick }
+        : { ...s, playing: true, tick: s.tick };
+    });
+  }, []);
+
   /* ---------- Keyboard ---------- */
 
   useEffect(() => {
@@ -419,6 +517,18 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "f" || e.key === "F") {
         setFlipped((f) => !f);
+      } else if (demoState) {
+        if (e.key === "Escape") stopDemo();
+        else if (e.key === " ") {
+          e.preventDefault();
+          toggleDemo();
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          stepDemo(1);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          stepDemo(-1);
+        }
       } else if (playMode) {
         if (e.key === "ArrowLeft") {
           e.preventDefault();
@@ -440,7 +550,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, playMode, ply, total, goTo, undoExplore]);
+  }, [phase, playMode, demoState, ply, total, goTo, undoExplore, stopDemo, toggleDemo, stepDemo]);
 
   /* ---------- Share and export ---------- */
 
@@ -461,7 +571,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "brilhant-review.pgn";
+    a.download = "brillhant-review.pgn";
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -530,6 +640,106 @@ export default function App() {
     });
   }, [shownMove, lastExplore, explore, game, evals, ply, opening]);
 
+  /* ---------- Ollie's demonstration ("Explain") ---------- */
+
+  // What the demonstration is about: the move on the board, or the position at the start.
+  const explainInput = useMemo<DemoInput | null>(() => {
+    if (phase !== "ready" || !game) return null;
+    if (!shownMove) {
+      return displayEval ? { fenBefore: displayFen, before: displayEval } : null;
+    }
+    let before: PositionEval | undefined;
+    let after: PositionEval | null | undefined;
+    if (lastExplore && explore) {
+      const idx = explore.moves.length - 1;
+      before = idx === 0 ? evals[explore.basePly] : (explore.moves[idx - 1].eval ?? undefined);
+      after = lastExplore.eval;
+    } else {
+      before = evals[ply - 1];
+      after = evals[ply];
+    }
+    if (!before || !after) return null;
+    return {
+      fenBefore: shownMove.fenBefore,
+      before,
+      played: {
+        uci: shownMove.uci,
+        san: shownMove.san,
+        color: shownMove.color,
+        classification: shownMove.classification,
+        comment: shownMove.comment,
+        after,
+      },
+    };
+  }, [phase, game, shownMove, displayEval, displayFen, lastExplore, explore, evals, ply]);
+
+  const startDemo = () => {
+    if (!explainInput) return;
+    const demo = buildDemo(explainInput);
+    if (demo.chapters.length === 0) {
+      showToast("The engine has no line to show here");
+      return;
+    }
+    setSelected(null);
+    setDemoState({ demo, chapter: 0, step: 0, playing: true, tick: ++slideKeyRef.current });
+  };
+
+  // Moves on by itself while playing, with enough time to read each caption.
+  const demoPlaying = demoState?.playing ?? false;
+  const demoChapter = demoState?.chapter ?? 0;
+  const demoStepIndex = demoState?.step ?? 0;
+  const demoKind = demoStep?.kind ?? null;
+  useEffect(() => {
+    if (!demoPlaying || demoKind === null) return;
+    const timer = window.setTimeout(() => {
+      setDemoState((s) =>
+        s && s.playing && s.chapter === demoChapter && s.step === demoStepIndex
+          ? forward(s, ++slideKeyRef.current)
+          : s,
+      );
+    }, STEP_MS[demoKind]);
+    return () => window.clearTimeout(timer);
+  }, [demoPlaying, demoKind, demoChapter, demoStepIndex, demoTick]);
+
+  // The demonstration ends when the game is left or another tab is opened.
+  useEffect(() => {
+    if (phase !== "ready" || tab !== "moves") setDemoState(null);
+  }, [phase, tab]);
+
+  const demoControls: DemoControls | null = useMemo(() => {
+    if (!demoState) return null;
+    const { demo, chapter, step } = demoState;
+    const done = demo.chapters.slice(0, chapter).reduce((n, c) => n + c.steps.length, 0) + step + 1;
+    const lastChapter = demo.chapters.length - 1;
+    return {
+      title: demo.chapters[chapter].title,
+      progress: `${done} / ${countSteps(demo)}`,
+      playing: demoState.playing,
+      atEnd: chapter === lastChapter && step === demo.chapters[lastChapter].steps.length - 1,
+      canBack: chapter > 0 || step > 0,
+      onToggle: toggleDemo,
+      onBack: () => stepDemo(-1),
+      onNext: () => stepDemo(1),
+      onClose: stopDemo,
+    };
+  }, [demoState, toggleDemo, stepDemo, stopDemo]);
+
+  // The line under the board: the moves of the chapter, with the one on the board marked.
+  const demoLine: StripMove[] = useMemo(() => {
+    if (!demoState) return [];
+    const steps = demoState.demo.chapters[demoState.chapter].steps;
+    const movesOnly = steps.filter((x) => x.kind === "move");
+    const labels = numberedMoves(
+      steps[0].fen,
+      movesOnly.map((x) => x.san ?? ""),
+    );
+    const current = steps.slice(0, demoState.step + 1).filter((x) => x.kind === "move").length;
+    return labels.map((label, i) => ({
+      label,
+      state: i + 1 < current ? "done" : i + 1 === current ? "current" : "next",
+    }));
+  }, [demoState]);
+
   const canRetry =
     phase === "ready" &&
     shownMove !== null &&
@@ -537,16 +747,25 @@ export default function App() {
     BAD_CLASSES.includes(shownMove.classification) &&
     !evaluating;
 
-  const lastMark = shownMove ? { from: shownMove.from, to: shownMove.to } : null;
-  const badge =
-    shownMove && shownMove.classification
+  const lastMark = demoStep
+    ? demoStep.from && demoStep.to
+      ? { from: demoStep.from, to: demoStep.to }
+      : null
+    : shownMove
+      ? { from: shownMove.from, to: shownMove.to }
+      : null;
+  const badge = demoStep
+    ? demoStep.badge && demoStep.to
+      ? { square: demoStep.to, type: demoStep.badge }
+      : null
+    : shownMove && shownMove.classification
       ? { square: shownMove.to, type: shownMove.classification }
       : null;
 
   return (
     <div className="app">
       <header className="app-header">
-        <h1>BRILHANT REVIEW</h1>
+        <h1>BRILLHANT REVIEW</h1>
         <span className="tagline">Chess game analysis</span>
       </header>
 
@@ -560,16 +779,19 @@ export default function App() {
               flipped={flipped}
               lastMove={lastMark}
               badge={phase === "ready" ? badge : null}
-              arrow={phase === "ready" ? arrow : null}
+              arrows={phase === "ready" ? arrows : []}
               slide={slide}
-              veil={playMode}
+              ghost={ghost}
+              slow={demoStep !== null}
+              veil={playMode && !demoStep}
               selected={selected}
               targets={targets}
               onSquareClick={onSquareClick}
             />
           </div>
           {playerRow(flipped ? "b" : "w")}
-          {phase === "ready" && (
+          {phase === "ready" && demoStep && <DemoStrip score={demoStep.score} moves={demoLine} />}
+          {phase === "ready" && !demoStep && (
             <VariantPanel
               fen={displayFen}
               lines={displayEval ? displayEval.lines : null}
@@ -619,6 +841,9 @@ export default function App() {
             <section className="panel error-panel" role="alert">
               <h2>Something went wrong</h2>
               <p className="error">{failure}</p>
+              <p className="hint">
+                Positions already analyzed are kept, so Try again continues where it stopped.
+              </p>
               <div className="row">
                 <button
                   type="button"
@@ -681,7 +906,7 @@ export default function App() {
                         : null
                     }
                     score={displayEval?.lines[0]?.score ?? null}
-                    note={bestNote ?? retryNote}
+                    note={demoStep ? demoStep.caption : (bestNote ?? retryNote)}
                     thinking={evaluating && lastExplore !== null && lastExplore.eval === null}
                     canRetry={canRetry}
                     onRetry={retry}
@@ -691,6 +916,9 @@ export default function App() {
                     detailOn={detailOpen}
                     canDetail={detail !== null}
                     onDetail={() => setDetailOpen((v) => !v)}
+                    canExplain={explainInput !== null && !evaluating}
+                    onExplain={startDemo}
+                    demo={demoControls}
                   />
                   {detailOpen && detail && shownMove && (
                     <CoachDetail title={`${shownMove.san} in detail`} lines={detail} />
@@ -717,7 +945,14 @@ export default function App() {
                     <MoveList moves={game.moves} ply={ply} onSelect={goTo} />
                   )}
                   {!playMode && (
-                    <button type="button" className="play-toggle" onClick={() => setPlayMode(true)}>
+                    <button
+                      type="button"
+                      className="play-toggle"
+                      onClick={() => {
+                        setDemoState(null);
+                        setPlayMode(true);
+                      }}
+                    >
                       Play mode
                     </button>
                   )}

@@ -1,4 +1,4 @@
-# BRILHANT REVIEW
+# BRILLHANT REVIEW
 
 A Chess.com-style game analyzer that runs entirely in the browser (React + Vite + TypeScript, plain CSS).
 No backend, no database. Stockfish runs in a Web Worker.
@@ -33,6 +33,10 @@ The Vite base path is relative, so the built site works at a GitHub Pages projec
 
 ## Features
 
+- **Repeatable analysis:** the same game always gives the same result (same ratings, accuracy and move classes). The engine is told how deep to search (and a node limit), never for how long, and its memory is cleared before every position. A faster computer only finishes sooner. Profiles: Fast (depth 12), Standard (depth 16, default), Deep (depth 20).
+- **Self-healing engine:** if the engine crashes or stops answering, a fresh one is started and the position is tried again (up to three times) before an error is shown. Finished positions are kept, so "Try again" continues where it stopped.
+- **Explain:** Ollie plays the engine's idea on the board, slowly and smoothly. For a weak move he first shows the move and what the engine expects after it, then goes back and plays what the engine preferred. Arrows show the engine's top two choices. Pause, Back, Next and Close are available (keys: Space, ← →, Esc).
+- White and gray board.
 - Paste a PGN, or open a shared link.
 - Move classes: Brilliant (!!), Great (!), Best, Excellent, Good, Inaccuracy (?!), Mistake (?), Miss (Ø), Blunder (??), Forced, Book.
 - A small icon on the top-right corner of the destination square of each move.
@@ -44,7 +48,7 @@ The Vite base path is relative, so the built site works at a GitHub Pages projec
 - Play mode: a white mesh covers the board. Click a piece, then a square (rules checked by chess.js). The eval bar, the move icon and Ollie react to every move. "Undo move" and "Exit play mode" return.
 - Summary: counts per class for White and Black, estimated rating and accuracy.
 - Share by link (PGN in the URL hash) or export an annotated PGN.
-- Keys: ← → Home End, F flips the board.
+- Keys: ← → Home End, F flips the board. During Explain: Space pauses, ← → step, Esc closes.
 - Sound effects (move, capture, castle, check, checkmate, promotion, analysis done) are synthesized in the browser with the Web Audio API as wooden, acoustic knocks. No audio files. Toggle with "Sound".
 
 ## How moves, accuracy and rating are estimated

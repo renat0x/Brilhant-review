@@ -21,16 +21,25 @@ describe("formatVariation", () => {
   });
 });
 
-describe("limitsFor (adaptive search limits)", () => {
+describe("limitsFor (repeatable search limits)", () => {
   const standard = PROFILES.find((p) => p.id === "standard")!;
 
-  it("uses the full profile for normal positions", () => {
-    expect(limitsFor(standard, 30)).toEqual({ depth: 14, movetimeMs: 1000 });
+  it("gives every position of a game the same limits", () => {
+    expect(limitsFor(standard)).toEqual({ depth: 16, nodes: 800000 });
   });
 
-  it("searches less when there are very few legal moves", () => {
-    expect(limitsFor(standard, 1).depth).toBeLessThan(standard.depth);
-    expect(limitsFor(standard, 3).movetimeMs).toBeLessThan(standard.movetimeMs);
+  it("has no time limit anywhere, so the result does not depend on the computer", () => {
+    for (const profile of PROFILES) {
+      expect(Object.keys(limitsFor(profile)).sort()).toEqual(["depth", "nodes"]);
+    }
+  });
+
+  it("searches more in the slower profiles", () => {
+    const [fast, normal, deep] = PROFILES;
+    expect(fast.depth).toBeLessThan(normal.depth);
+    expect(normal.depth).toBeLessThan(deep.depth);
+    expect(fast.nodes).toBeLessThan(normal.nodes);
+    expect(normal.nodes).toBeLessThan(deep.nodes);
   });
 });
 
@@ -51,10 +60,26 @@ describe("isPositionEval (cache validation)", () => {
 
 describe("EvalCache keys", () => {
   it("keeps positions with different fifty-move counters separate", () => {
-    const cache = new EvalCache("brilhant-review:test-cache");
-    const limits = { depth: 14, movetimeMs: 1000 };
+    const cache = new EvalCache("brillhant-review:test-cache");
+    const limits = { depth: 16, nodes: 800000 };
     const early = "8/8/8/8/8/8/4K3/4k3 w - - 0 1";
     const nearDraw = "8/8/8/8/8/8/4K3/4k3 w - - 99 1";
     expect(cache.key(early, limits)).not.toBe(cache.key(nearDraw, limits));
+  });
+
+  it("keeps evaluations made with other limits separate", () => {
+    const cache = new EvalCache("brillhant-review:test-cache");
+    const fen = "8/8/8/8/8/8/4K3/4k3 w - - 0 1";
+    expect(cache.key(fen, { depth: 16, nodes: 800000 })).not.toBe(
+      cache.key(fen, { depth: 20, nodes: 2500000 }),
+    );
+  });
+
+  it("ignores the move number, which does not change the position", () => {
+    const cache = new EvalCache("brillhant-review:test-cache");
+    const limits = { depth: 16, nodes: 800000 };
+    expect(cache.key("8/8/8/8/8/8/4K3/4k3 w - - 4 30", limits)).toBe(
+      cache.key("8/8/8/8/8/8/4K3/4k3 w - - 4 31", limits),
+    );
   });
 });

@@ -1,6 +1,14 @@
 import { Chess } from "chess.js";
 import type { Square } from "chess.js";
-import type { ExploreMove } from "./types";
+import type { Color, ExploreMove } from "./types";
+
+/** The rook's squares when a move is castling (from its SAN), or null for any other move. */
+export function rookMoveFor(san: string, color: Color): { from: string; to: string } | null {
+  const rank = color === "w" ? "1" : "8";
+  if (san.startsWith("O-O-O")) return { from: `a${rank}`, to: `d${rank}` };
+  if (san.startsWith("O-O")) return { from: `h${rank}`, to: `f${rank}` };
+  return null;
+}
 
 /** Destination squares for the piece on `square`, if it belongs to the side to move. */
 export function legalTargets(fen: string, square: string): string[] {

@@ -36,6 +36,7 @@ export default function PgnInput({ initialText, error, notice, onAnalyze }: Prop
         </p>
       )}
       {notice && <p className="hint shared-notice">{notice}</p>}
+      <p className="hint">{profile.note} The same game always gives the same result.</p>
       <div className="row">
         <select
           value={profileId}

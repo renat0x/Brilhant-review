@@ -12,6 +12,19 @@ export interface SquareMark {
 
 export interface SlideInfo extends SquareMark {
   key: number; // changes with every new move, so the animation restarts
+  also?: SquareMark | null; // the rook, when the move is castling
+}
+
+export interface BoardArrow extends SquareMark {
+  tone: "best" | "alt";
+}
+
+/** A piece that was just taken: it stays for a moment and fades out as the other one arrives. */
+export interface GhostPiece {
+  square: string;
+  type: PieceType;
+  color: Color;
+  key: number;
 }
 
 interface Props {
@@ -19,8 +32,10 @@ interface Props {
   flipped: boolean;
   lastMove: SquareMark | null;
   badge: { square: string; type: Classification } | null;
-  arrow: SquareMark | null;
+  arrows: BoardArrow[];
   slide: SlideInfo | null;
+  ghost?: GhostPiece | null;
+  slow?: boolean; // slow, smooth movement (used by Ollie's demonstration)
   selected: string | null;
   targets: string[];
   onSquareClick: (square: string) => void;
@@ -71,8 +86,10 @@ export default function Board({
   flipped,
   lastMove,
   badge,
-  arrow,
+  arrows,
   slide,
+  ghost = null,
+  slow = false,
   selected,
   targets,
   onSquareClick,
@@ -87,8 +104,7 @@ export default function Board({
   const rankIndex = flipped ? 0 : 7; // screen row that shows the first-file labels
   const fileIndex = flipped ? 7 : 0;
 
-  let arrowShape: { x1: number; y1: number; x2: number; y2: number; hx: string } | null = null;
-  if (arrow) {
+  const arrowShapes = arrows.map((arrow) => {
     const a = place(arrow.from, flipped);
     const b = place(arrow.to, flipped);
     const x1 = a.col + 0.5;
@@ -102,17 +118,27 @@ export default function Board({
     const half = 0.3;
     const bx = x2 - ux * head;
     const by = y2 - uy * head;
-    arrowShape = {
+    return {
+      key: `${arrow.from}${arrow.to}${arrow.tone}`,
+      tone: arrow.tone,
       x1,
       y1,
       x2: bx,
       y2: by,
       hx: `${x2},${y2} ${bx - uy * half},${by + ux * half} ${bx + uy * half},${by - ux * half}`,
     };
-  }
+  });
+
+  /** Where the piece that now stands on `square` came from, if it moved in the current step. */
+  const slideOrigin = (square: string): string | null => {
+    if (!slide) return null;
+    if (square === slide.to) return slide.from;
+    if (slide.also && square === slide.also.to) return slide.also.from;
+    return null;
+  };
 
   return (
-    <div className="board" role="grid" aria-label="Chess board">
+    <div className={`board${slow ? " slow" : ""}`} role="grid" aria-label="Chess board">
       {cells.map((cell, i) => {
         const col = i % 8;
         const row = Math.floor(i / 8);
@@ -122,9 +148,10 @@ export default function Board({
 
         let slideStyle: CSSProperties | undefined;
         let sliding = false;
-        if (slide && cell.type && cell.square === slide.to) {
-          const f = place(slide.from, flipped);
-          const t = place(slide.to, flipped);
+        const origin = cell.type ? slideOrigin(cell.square) : null;
+        if (origin) {
+          const f = place(origin, flipped);
+          const t = place(cell.square, flipped);
           slideStyle = { "--dx": f.col - t.col, "--dy": f.row - t.row } as CSSProperties;
           sliding = true;
         }
@@ -148,6 +175,11 @@ export default function Board({
           >
             {col === fileIndex && <span className="coord coord-rank">{cell.square[1]}</span>}
             {row === rankIndex && <span className="coord coord-file">{cell.square[0]}</span>}
+            {ghost && ghost.square === cell.square && (
+              <div key={`g${ghost.key}`} className="piece-slot ghost" aria-hidden="true">
+                <Piece type={ghost.type} color={ghost.color} />
+              </div>
+            )}
             {cell.type && cell.color && (
               <div
                 key={sliding ? `s${slide?.key}` : "p"}
@@ -167,17 +199,21 @@ export default function Board({
         );
       })}
       {veil && <div className="board-veil" aria-hidden="true" />}
-      {arrowShape && (
+      {arrowShapes.length > 0 && (
         <svg className="board-arrow" viewBox="0 0 8 8" aria-hidden="true">
-          <line
-            x1={arrowShape.x1}
-            y1={arrowShape.y1}
-            x2={arrowShape.x2}
-            y2={arrowShape.y2}
-            strokeWidth="0.2"
-            strokeLinecap="round"
-          />
-          <polygon points={arrowShape.hx} />
+          {arrowShapes.map((a) => (
+            <g key={a.key} className={`arrow arrow-${a.tone}`}>
+              <line
+                x1={a.x1}
+                y1={a.y1}
+                x2={a.x2}
+                y2={a.y2}
+                strokeWidth="0.2"
+                strokeLinecap="round"
+              />
+              <polygon points={a.hx} />
+            </g>
+          ))}
         </svg>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildGoCommand, isSafeFen, parseBestMove, parseInfoLine } from "./uci";
+import { buildGoCommand, isSafeFen, parseBestMove, parseInfoLine, parseTerminalInfo } from "./uci";
 
 const INFO =
   "info depth 14 seldepth 20 multipv 1 score cp 35 nodes 1000 nps 500000 pv e2e4 e7e5 g1f3";
@@ -54,12 +54,33 @@ describe("parseBestMove", () => {
 });
 
 describe("buildGoCommand", () => {
-  it("combines depth and time limits", () => {
-    expect(buildGoCommand({ depth: 14, movetimeMs: 1000 })).toBe("go depth 14 movetime 1000");
+  it("combines the depth and node limits and never uses time", () => {
+    expect(buildGoCommand({ depth: 16, nodes: 800000 })).toBe("go depth 16 nodes 800000");
+    expect(buildGoCommand({ depth: 16, nodes: 800000 })).not.toContain("movetime");
   });
 
   it("keeps the limits in a safe range", () => {
-    expect(buildGoCommand({ depth: 0, movetimeMs: 1 })).toBe("go depth 1 movetime 50");
+    expect(buildGoCommand({ depth: 0, nodes: 1 })).toBe("go depth 1 nodes 1000");
+    expect(buildGoCommand({ depth: 500, nodes: 1e12 })).toBe("go depth 40 nodes 50000000");
+  });
+});
+
+describe("parseTerminalInfo", () => {
+  it("reads a checkmate for the side to move as a lost game", () => {
+    expect(parseTerminalInfo("info depth 0 score mate 0", true)?.score.cp).toBe(-10000);
+    expect(parseTerminalInfo("info depth 0 score mate 0", false)?.score.cp).toBe(10000);
+  });
+
+  it("reads a stalemate as a draw", () => {
+    expect(parseTerminalInfo("info depth 0 score cp 0", true)?.score).toEqual({
+      cp: 0,
+      mate: null,
+    });
+  });
+
+  it("ignores every other line", () => {
+    expect(parseTerminalInfo(INFO, true)).toBeNull();
+    expect(parseTerminalInfo("bestmove (none)", true)).toBeNull();
   });
 });
 

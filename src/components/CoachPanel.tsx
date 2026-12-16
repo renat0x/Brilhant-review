@@ -11,6 +11,19 @@ export interface CoachMove {
   comment: string;
 }
 
+/** Ollie's demonstration: what is playing, and the controls for it. */
+export interface DemoControls {
+  title: string; // the chapter, e.g. "The move played: Nf6"
+  progress: string; // e.g. "3 / 9"
+  playing: boolean;
+  atEnd: boolean; // the last step of the last chapter is on screen
+  canBack: boolean;
+  onToggle: () => void;
+  onBack: () => void;
+  onNext: () => void;
+  onClose: () => void;
+}
+
 interface Props {
   move: CoachMove | null; // null at the start position
   score: Score | null;
@@ -24,6 +37,9 @@ interface Props {
   detailOn: boolean;
   canDetail: boolean;
   onDetail: () => void;
+  canExplain: boolean;
+  onExplain: () => void;
+  demo: DemoControls | null; // while Ollie is explaining
 }
 
 /** The coach's speech bubble, in the style of Chess.com's Game Review. */
@@ -40,6 +56,9 @@ export default function CoachPanel({
   detailOn,
   canDetail,
   onDetail,
+  canExplain,
+  onExplain,
+  demo,
 }: Props) {
   const c = move?.classification ?? null;
   const text =
@@ -66,7 +85,13 @@ export default function CoachPanel({
           </button>
         </div>
         <div className="coach-bubble">
-          {move && !note && (
+          {demo && (
+            <div className="coach-title">
+              <strong>{demo.title}</strong>
+              <span className="coach-eval">{demo.progress}</span>
+            </div>
+          )}
+          {!demo && move && !note && (
             <div className="coach-title">
               {c && !thinking && <ClassBadge type={c} />}
               <strong>{move.san}</strong>
@@ -78,22 +103,57 @@ export default function CoachPanel({
         </div>
       </div>
 
-      <div className="coach-actions">
-        {canRetry && (
-          <button type="button" onClick={onRetry}>
-            Retry
+      {demo ? (
+        <div className="coach-actions demo-actions">
+          <button
+            type="button"
+            disabled={!demo.canBack}
+            onClick={demo.onBack}
+            title="Previous step (←)"
+          >
+            Back
           </button>
-        )}
-        <button
-          type="button"
-          aria-pressed={bestOn}
-          className={bestOn ? "on" : ""}
-          disabled={!canBest}
-          onClick={onBest}
-        >
-          Best move
-        </button>
-      </div>
+          <button
+            type="button"
+            className="primary"
+            onClick={demo.onToggle}
+            title="Pause or play (Space)"
+          >
+            {demo.playing ? "Pause" : demo.atEnd ? "Replay" : "Play"}
+          </button>
+          <button type="button" disabled={demo.atEnd} onClick={demo.onNext} title="Next step (→)">
+            Next
+          </button>
+          <button type="button" onClick={demo.onClose} title="Stop the demonstration (Esc)">
+            Close
+          </button>
+        </div>
+      ) : (
+        <div className="coach-actions">
+          {canRetry && (
+            <button type="button" onClick={onRetry}>
+              Retry
+            </button>
+          )}
+          <button
+            type="button"
+            aria-pressed={bestOn}
+            className={bestOn ? "on" : ""}
+            disabled={!canBest}
+            onClick={onBest}
+          >
+            Best move
+          </button>
+          <button
+            type="button"
+            disabled={!canExplain}
+            onClick={onExplain}
+            title="Ollie plays the engine's idea on the board, step by step"
+          >
+            Explain
+          </button>
+        </div>
+      )}
     </section>
   );
 }

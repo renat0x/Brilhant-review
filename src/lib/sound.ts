@@ -7,12 +7,14 @@
 export type SoundName =
   "move" | "capture" | "castle" | "check" | "checkmate" | "promote" | "notify";
 
-const MUTE_KEY = "brilhant-review:muted";
+const MUTE_KEY = "brillhant-review:muted";
+/** The name used before the tool was renamed: the setting is still read from there. */
+const OLD_MUTE_KEY = "brilhant-review:muted";
 
 let ctx: AudioContext | null = null;
 let muted = false;
 try {
-  muted = localStorage.getItem(MUTE_KEY) === "1";
+  muted = (localStorage.getItem(MUTE_KEY) ?? localStorage.getItem(OLD_MUTE_KEY)) === "1";
 } catch {
   /* storage can be blocked */
 }

@@ -33,7 +33,7 @@ export async function evaluatePosition(
   const terminal = terminalEval(chess);
   if (terminal) return terminal;
 
-  const limits = limitsFor(profile, chess.moves().length);
+  const limits = limitsFor(profile);
   const cached = cache.get(fen, limits);
   if (cached) return cached;
 

@@ -1,7 +1,9 @@
 import type { SearchLimits } from "./engineMessages";
 import type { PositionEval } from "./types";
 
-const STORAGE_KEY = "brilhant-review:evals:v1";
+const STORAGE_KEY = "brillhant-review:evals:v2";
+/** Evaluations saved by older versions used time limits: they are removed, not mixed in. */
+const OLD_STORAGE_KEYS = ["brilhant-review:evals:v1"];
 const MAX_ENTRIES = 2000;
 const UCI_MOVE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 
@@ -31,8 +33,9 @@ export function isPositionEval(x: unknown): x is PositionEval {
 
 /**
  * Remembers engine evaluations by position, so nothing is calculated twice.
- * The position and half-move counter from FEN form the key. The half-move counter
- * matters for the fifty-move draw rule; full-move number does not affect a position.
+ * The position and half-move counter from FEN form the key, together with the search limits
+ * (an evaluation made with other limits is not reused). The half-move counter matters for the
+ * fifty-move draw rule; the full-move number does not affect a position.
  * Entries are kept in memory and saved to localStorage when `save()` is called.
  */
 export class EvalCache {
@@ -48,7 +51,7 @@ export class EvalCache {
 
   key(fen: string, limits: SearchLimits): string {
     const position = fen.split(" ").slice(0, 5).join(" ");
-    return `${position}|${limits.depth}|${limits.movetimeMs}`;
+    return `${position}|d${limits.depth}|n${limits.nodes}`;
   }
 
   get(fen: string, limits: SearchLimits): PositionEval | undefined {
@@ -81,6 +84,11 @@ export class EvalCache {
   }
 
   private load(): void {
+    try {
+      for (const old of OLD_STORAGE_KEYS) localStorage.removeItem(old);
+    } catch {
+      /* storage can be blocked */
+    }
     try {
       const raw = localStorage.getItem(this.storageKey);
       if (!raw) return;

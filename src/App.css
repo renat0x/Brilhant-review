@@ -6,9 +6,12 @@
   --text: #e7e8ea;
   --muted: #9a9da5;
   --accent: #8fbf9f;
-  --square-light: #eeeed2;
-  --square-dark: #769656;
-  --last-move: rgba(255, 233, 80, 0.32);
+  /* Board: white and gray squares */
+  --square-light: #f5f6f8;
+  --square-dark: #aeb2ba;
+  --coord-on-light: #686c75;
+  --coord-on-dark: #34373d;
+  --last-move: rgba(255, 214, 64, 0.5);
   --radius: 10px;
 
   --c-brilliant: #1fb5a6;
@@ -158,7 +161,9 @@ textarea {
   grid-template-rows: repeat(8, 1fr);
   border-radius: 6px;
   overflow: hidden;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 6px 22px rgba(0, 0, 0, 0.45);
 }
 
 .square {
@@ -200,11 +205,11 @@ textarea {
 }
 
 .light .coord {
-  color: var(--square-dark);
+  color: var(--coord-on-light);
 }
 
 .dark .coord {
-  color: var(--square-light);
+  color: var(--coord-on-dark);
 }
 
 /* Pieces (original SVG designs, see Piece.tsx) */
@@ -220,6 +225,8 @@ textarea {
   display: block;
   width: 100%;
   height: 100%;
+  /* A soft shadow keeps white pieces readable on the white squares. */
+  filter: drop-shadow(0 1.5px 1.2px rgba(20, 22, 28, 0.28));
 }
 
 .piece .body {
@@ -261,7 +268,32 @@ textarea {
 }
 
 .piece-slot.slide {
-  animation: piece-slide 150ms ease-out;
+  animation: piece-slide var(--slide-ms, 150ms) ease-out;
+}
+
+/* Ollie's demonstration: slow and smooth movement. */
+.board.slow {
+  --slide-ms: 1000ms;
+}
+
+.board.slow .piece-slot.slide {
+  animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+  z-index: 3;
+}
+
+.piece-slot.ghost {
+  z-index: 0;
+  animation: ghost-out var(--slide-ms, 150ms) ease-in forwards;
+}
+
+@keyframes ghost-out {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 @keyframes piece-slide {
@@ -285,12 +317,20 @@ textarea {
   animation: fade-in 120ms ease-out;
 }
 
-.board-arrow line {
+.board-arrow .arrow-best line {
   stroke: rgba(40, 150, 90, 0.85);
 }
 
-.board-arrow polygon {
+.board-arrow .arrow-best polygon {
   fill: rgba(40, 150, 90, 0.85);
+}
+
+.board-arrow .arrow-alt line {
+  stroke: rgba(70, 120, 190, 0.7);
+}
+
+.board-arrow .arrow-alt polygon {
+  fill: rgba(70, 120, 190, 0.7);
 }
 
 @keyframes fade-in {
@@ -872,6 +912,10 @@ button.link:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .piece-slot.ghost {
+    display: none;
+  }
+
   .piece-slot.slide,
   .board-arrow,
   .square-badge {
@@ -1185,10 +1229,11 @@ button.variant-move:hover:not(:disabled) {
   inset: 0;
   z-index: 5;
   pointer-events: none;
-  background-color: rgba(255, 255, 255, 0.22);
+  /* On a white board the mesh has to be dark and tinted to be seen. */
+  background-color: rgba(70, 120, 150, 0.1);
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.35) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.35) 1px, transparent 1px);
+    linear-gradient(rgba(50, 90, 120, 0.4) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(50, 90, 120, 0.4) 1px, transparent 1px);
   background-size: 12.5% 12.5%;
 }
 
@@ -1238,4 +1283,23 @@ button.play-toggle {
   text-align: right;
   font-size: 0.72rem;
   color: var(--muted);
+}
+
+/* ---------- Ollie's demonstration ---------- */
+
+.demo-actions button {
+  padding: 8px 4px;
+}
+
+.demo-move {
+  color: var(--text);
+}
+
+.demo-move.next {
+  opacity: 0.4;
+}
+
+.demo-move.current {
+  font-weight: 700;
+  color: var(--accent);
 }

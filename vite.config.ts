@@ -22,7 +22,7 @@ const CSP = [
 
 function securityHeaders(): Plugin {
   return {
-    name: "brilhant-review:security-meta",
+    name: "brillhant-review:security-meta",
     apply: "build",
     transformIndexHtml(html) {
       const tags =

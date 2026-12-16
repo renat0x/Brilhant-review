@@ -1,4 +1,5 @@
 import type { SearchLimits } from "./engineMessages";
+import { MATE_CP } from "./score";
 import type { EngineLine } from "./types";
 
 const UCI_MOVE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
@@ -51,10 +52,25 @@ export function parseBestMove(line: string): string | null {
   return move && UCI_MOVE.test(move) ? move : null;
 }
 
+/** The search command. Only depth and nodes are used, never time, so results can be repeated. */
 export function buildGoCommand(limits: SearchLimits): string {
-  const depth = Math.max(1, Math.round(limits.depth));
-  const time = Math.max(50, Math.round(limits.movetimeMs));
-  return `go depth ${depth} movetime ${time}`;
+  const depth = Math.min(40, Math.max(1, Math.round(limits.depth)));
+  const nodes = Math.min(50_000_000, Math.max(1000, Math.round(limits.nodes)));
+  return `go depth ${depth} nodes ${nodes}`;
+}
+
+/**
+ * Score of a position where there is nothing to search (checkmate or stalemate).
+ * The engine answers "info depth 0 score mate 0" or "info depth 0 score cp 0" and "bestmove (none)".
+ * Returned from White's point of view, like the other scores.
+ */
+export function parseTerminalInfo(line: string, whiteToMove: boolean): EngineLine | null {
+  const match = /^info depth 0 score (cp|mate) (-?\d+)/.exec(line);
+  if (!match) return null;
+  const sign = whiteToMove ? 1 : -1;
+  // "mate 0": the side to move is checkmated.
+  const cp = match[1] === "mate" ? -sign * MATE_CP : sign * parseInt(match[2], 10);
+  return { score: { cp, mate: null }, pv: [] };
 }
 
 /**

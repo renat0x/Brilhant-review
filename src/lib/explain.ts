@@ -5,7 +5,7 @@ import type { Classification, Color, PositionEval, Score } from "./types";
 import { CLASS_LABEL } from "./types";
 import { variationMoves } from "./variation";
 
-const PIECE_WORD: Record<string, string> = {
+export const PIECE_WORD: Record<string, string> = {
   p: "pawn",
   n: "knight",
   b: "bishop",
@@ -15,7 +15,7 @@ const PIECE_WORD: Record<string, string> = {
 };
 
 /** Plain words for how good a position is for `color`. */
-function standing(score: Score, color: Color): string {
+export function standing(score: Score, color: Color): string {
   const mate = mateFor(score, color);
   if (mate !== null)
     return mate > 0 ? `a forced mate in ${mate}` : `a forced loss (mate in ${-mate})`;
