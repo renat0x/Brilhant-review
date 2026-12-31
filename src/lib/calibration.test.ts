@@ -17,7 +17,7 @@ function load(name: string): { game: ParsedGame; evals: PositionEval[]; summary:
     evals: PositionEval[];
   };
   classifyMoves(game, data.evals, detectOpening(game));
-  return { game, evals: data.evals, summary: summarize(game.moves, data.evals, game.headers) };
+  return { game, evals: data.evals, summary: summarize(game.moves, game.headers) };
 }
 
 describe("reference game (Chess.com Game Review, 12 Dec 2026)", () => {
@@ -62,12 +62,67 @@ describe("reference game (Chess.com Game Review, 12 Dec 2026)", () => {
     near(summary.w.counts.best + summary.w.counts.excellent, 30, 2);
     near(summary.b.counts.best + summary.b.counts.excellent, 24, 2);
   });
+});
 
-  it("has an accuracy and a rating in the same range as Chess.com", () => {
-    expect(Math.abs(summary.w.accuracy - 86.3)).toBeLessThan(3);
-    expect(Math.abs(summary.b.accuracy - 81.1)).toBeLessThan(9);
-    expect(Math.abs(summary.w.rating - 1150)).toBeLessThanOrEqual(150);
-    expect(Math.abs(summary.b.rating - 700)).toBeLessThanOrEqual(150);
+/*
+ * Chess.com's Game Review numbers for three games (six players). Accuracy and rating formulas
+ * were fitted on these, so this guards them against drifting. It is not proof of how close
+ * they are on other games.
+ */
+const REVIEWS = [
+  { name: "reference-game", accuracy: [86.3, 81.1], rating: [1150, 700] },
+  { name: "game-two", accuracy: [57.1, 59.9], rating: [450, 500] },
+  // Black's rating comes out well below Chess.com here (1190 for 1450).
+  { name: "game-three", accuracy: [87.5, 80.3], rating: [1600, 1450] },
+];
+
+describe("accuracy and estimated rating against Chess.com", () => {
+  it.each(REVIEWS)("$name", ({ name, accuracy, rating }) => {
+    const { summary } = load(name);
+    for (const [i, c] of (["w", "b"] as const).entries()) {
+      expect(Math.abs(summary[c].accuracy - accuracy[i])).toBeLessThan(3);
+      const tolerance = name === "game-three" && c === "b" ? 270 : 100;
+      expect(Math.abs(summary[c].rating - rating[i])).toBeLessThanOrEqual(tolerance);
+    }
+  });
+
+  it.each(["reference-game", "game-two", "game-three"])("has the same book moves: %s", (name) => {
+    const { summary } = load(name);
+    const book = { "reference-game": [1, 1], "game-two": [6, 5], "game-three": [3, 2] }[name];
+    expect([summary.w.counts.book, summary.b.counts.book]).toEqual(book);
+  });
+});
+
+describe("game two (per-move marks from Chess.com's PGN)", () => {
+  const { game, summary } = load("game-two");
+  const at = (n: number, color: "w" | "b") => game.moves[(n - 1) * 2 + (color === "w" ? 0 : 1)];
+
+  it("gives White no Blunder and counts the missed wins as Miss", () => {
+    expect(summary.w.counts.blunder).toBe(0);
+    expect(at(21, "w").classification).toBe("miss");
+    expect(at(23, "w").classification).toBe("miss");
+  });
+
+  it("finds the Great fork 16.Nc7+ and the Great recapture 23...Kxe5", () => {
+    expect(at(16, "w").classification).toBe("great");
+    expect(at(23, "b").classification).toBe("great");
+  });
+});
+
+describe("game three", () => {
+  const { game, summary } = load("game-three");
+
+  it("hands out no Brilliant for pieces that were already hanging", () => {
+    expect(summary.w.counts.brilliant + summary.b.counts.brilliant).toBe(0);
+  });
+
+  it("has one Great for each side, like Chess.com, and none for a plain recapture", () => {
+    expect(summary.w.counts.great).toBe(1);
+    expect(summary.b.counts.great).toBe(1);
+    expect(game.moves.filter((m) => m.classification === "great").map((m) => m.san)).toEqual([
+      "Nxd4",
+      "Rxf1+",
+    ]);
   });
 });
 

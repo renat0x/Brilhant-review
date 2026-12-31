@@ -16,7 +16,7 @@ export interface SlideInfo extends SquareMark {
 }
 
 export interface BoardArrow extends SquareMark {
-  tone: "best" | "alt";
+  tone: "best" | "alt" | "threat";
 }
 
 /** A piece that was just taken: it stays for a moment and fades out as the other one arrives. */
@@ -40,6 +40,7 @@ interface Props {
   targets: string[];
   onSquareClick: (square: string) => void;
   veil: boolean; // play mode: a translucent white mesh over the board
+  highlights?: string[]; // squares Ollie is pointing at
 }
 
 interface Cell {
@@ -94,6 +95,7 @@ export default function Board({
   targets,
   onSquareClick,
   veil,
+  highlights = [],
 }: Props) {
   const cells = useMemo(() => {
     const list = readBoard(fen);
@@ -173,6 +175,7 @@ export default function Board({
             aria-label={cell.square}
             onClick={() => onSquareClick(cell.square)}
           >
+            {highlights.includes(cell.square) && <span className="square-flash" />}
             {col === fileIndex && <span className="coord coord-rank">{cell.square[1]}</span>}
             {row === rankIndex && <span className="coord coord-file">{cell.square[0]}</span>}
             {ghost && ghost.square === cell.square && (

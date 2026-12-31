@@ -21,6 +21,22 @@ export const EXAMPLE_PGN = `[Event "Opera Game"]
 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7
 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
 
+/** Seconds left on the clock from a move comment like "[%clk 1:02:03.4]", or null. */
+export function parseClock(comment: string | undefined): number | null {
+  const match = /\[%clk\s+(\d{1,3}):(\d{1,2}):(\d{1,2}(?:\.\d+)?)\]/.exec(comment ?? "");
+  if (!match) return null;
+  return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+}
+
+/** The clock as PGN writes it, so an exported game keeps its times. */
+function clockTag(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.round((seconds % 60) * 10) / 10;
+  const two = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+  return `[%clk ${h}:${two(m)}:${two(s)}]`;
+}
+
 /** Reads a PGN text. Throws an Error with a friendly message if it is not a valid PGN. */
 export function parsePgn(text: string): ParsedGame {
   const trimmed = text.trim();
@@ -50,6 +66,13 @@ export function parsePgn(text: string): ParsedGame {
     if (typeof v === "string") headers[k] = v;
   }
 
+  // Chess.com and Lichess write the clock after each move as a comment: {[%clk 0:09:58]}.
+  const clocks = new Map<string, number>();
+  for (const { fen, comment } of chess.getComments()) {
+    const clock = parseClock(comment);
+    if (clock !== null) clocks.set(fen, clock);
+  }
+
   const moves: MoveInfo[] = history.map((h) => ({
     san: h.san,
     uci: h.from + h.to + (h.promotion ?? ""),
@@ -65,6 +88,8 @@ export function parsePgn(text: string): ParsedGame {
     bestUci: null,
     bestSan: null,
     comment: "",
+    clock: clocks.get(h.after) ?? null,
+    tactical: false,
   }));
 
   return {
@@ -93,7 +118,8 @@ export function exportAnnotatedPgn(game: ParsedGame, evals: PositionEval[]): str
     const evalText = evals[i + 1] ? formatSigned(evals[i + 1].lines[0].score) : "";
     const bad = m.classification !== null && BAD_CLASSES.includes(m.classification);
     const best = bad && m.bestSan ? ` Best: ${m.bestSan}.` : "";
-    chess.setComment(`${label}. Eval ${evalText}.${best}`.replace(/[{}]/g, ""));
+    const clock = m.clock === null ? "" : ` ${clockTag(m.clock)}`;
+    chess.setComment(`${label}. Eval ${evalText}.${best}${clock}`.replace(/[{}]/g, ""));
   });
   return chess.pgn();
 }

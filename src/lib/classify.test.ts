@@ -4,7 +4,6 @@ import {
   classifyLoss,
   classifyMoves,
   judgeMove,
-  moveAccuracy,
   playerElo,
   sacrificeAmount,
   summarize,
@@ -38,6 +37,8 @@ function makeMove(over: Partial<MoveInfo> = {}): MoveInfo {
     bestUci: null,
     bestSan: null,
     comment: "",
+    clock: null,
+    tactical: false,
     ...over,
   };
 }
@@ -63,14 +64,6 @@ describe("classifyLoss", () => {
     expect(classifyLoss(8)).toBe("inaccuracy");
     expect(classifyLoss(15)).toBe("mistake");
     expect(classifyLoss(40)).toBe("blunder");
-  });
-});
-
-describe("moveAccuracy", () => {
-  it("is 100 for no loss and falls as the loss grows", () => {
-    expect(moveAccuracy(0)).toBeGreaterThan(99.9);
-    expect(moveAccuracy(10)).toBeLessThan(moveAccuracy(5));
-    expect(moveAccuracy(100)).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -326,11 +319,5 @@ describe("summarize", () => {
     const s = summarize([makeMove({ classification: "best", accuracy: 100, winLoss: 0 })]);
     expect(s.w.ratedMoves).toBeLessThan(3);
     expect(s.w.rating).toBe(0);
-  });
-
-  it("accepts evaluations for the weights and ignores a wrong-sized list", () => {
-    const moves = [makeMove({ classification: "best", accuracy: 100, winLoss: 0 })];
-    expect(summarize(moves, [ev(0), ev(0)]).w.accuracy).toBeGreaterThan(99);
-    expect(summarize(moves, [ev(0)]).w.accuracy).toBeGreaterThan(99);
   });
 });

@@ -1278,13 +1278,6 @@ button.play-toggle {
   width: 100%;
 }
 
-.stat-sub {
-  margin: -2px 0 6px;
-  text-align: right;
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-
 /* ---------- Ollie's demonstration ---------- */
 
 .demo-actions button {
@@ -1302,4 +1295,153 @@ button.play-toggle {
 .demo-move.current {
   font-weight: 700;
   color: var(--accent);
+}
+
+/* ---------- Ollie pointing at the board ---------- */
+
+.square-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px var(--c-great);
+  background: rgba(92, 139, 176, 0.22);
+  animation: square-flash 0.7s ease-in-out 3;
+}
+
+@keyframes square-flash {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+.board-arrow .arrow-threat line {
+  stroke: rgba(214, 72, 60, 0.85);
+}
+
+.board-arrow .arrow-threat polygon {
+  fill: rgba(214, 72, 60, 0.85);
+}
+
+.coach-remark {
+  margin: 8px 0 0;
+  padding-left: 8px;
+  border-left: 3px solid var(--c-great);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.coach-remark.threat {
+  border-left-color: #d6483c;
+}
+
+.demo-actions {
+  flex-wrap: wrap;
+}
+
+/* ---------- Game graph ---------- */
+
+.eval-graph {
+  position: relative;
+  height: 76px;
+  margin: 10px 0;
+  overflow: hidden;
+  background: #3b3d42;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.eval-graph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.graph-area {
+  fill: #e9e9e7;
+}
+
+.graph-mid {
+  stroke: rgba(128, 128, 128, 0.75);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.graph-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #f08a24;
+  pointer-events: none;
+}
+
+.graph-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  border-radius: 50%;
+}
+
+.graph-dot.dot-brilliant {
+  background: var(--c-brilliant);
+}
+
+.graph-dot.dot-great {
+  background: var(--c-great);
+}
+
+.graph-dot.dot-inaccuracy {
+  background: var(--c-inaccuracy);
+}
+
+.graph-dot.dot-mistake {
+  background: var(--c-mistake);
+}
+
+.graph-dot.dot-miss {
+  background: var(--c-miss);
+}
+
+.graph-dot.dot-blunder {
+  background: var(--c-blunder);
+}
+
+/* ---------- Skill grades ---------- */
+
+.area-table {
+  margin-top: 12px;
+}
+
+.area-none {
+  color: var(--muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.coach-actions {
+  flex-wrap: wrap;
+}
+
+.coach-actions button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.area-table tbody th {
+  display: table-cell;
+  text-align: left;
 }

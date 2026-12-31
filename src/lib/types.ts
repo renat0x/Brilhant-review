@@ -1,3 +1,5 @@
+import type { AreaGrades } from "./areas";
+
 export type Color = "w" | "b";
 
 /** Engine score from White's point of view. If `mate` is not null, cp is ignored. */
@@ -43,6 +45,8 @@ export interface MoveInfo {
   bestUci: string | null; // engine's best move in the position before this move
   bestSan: string | null;
   comment: string; // short sentence from the coach
+  clock: number | null; // seconds left after the move ([%clk] in the PGN)
+  tactical: boolean; // material was hanging, or only one move was good
 }
 
 /** A move played while exploring an alternative line. */
@@ -82,10 +86,9 @@ export interface PlayerSummary {
   counts: Record<Classification, number>;
   accuracy: number; // percent
   rating: number; // estimated (0 when there are too few moves)
-  ratingLow: number; // lower end of the 80% range
-  ratingHigh: number; // upper end of the 80% range
-  ratedMoves: number; // moves the rating is based on
+  ratedMoves: number; // moves the player really chose (not book, not forced)
   moves: number;
+  areas: AreaGrades;
 }
 
 export interface GameSummary {
@@ -141,7 +144,7 @@ export const CLASS_HINT: Record<Classification, string> = {
   good: "A fine move that gives up a little.",
   inaccuracy: "A move that is clearly weaker than the best one.",
   mistake: "A move that gives away a lot.",
-  miss: "A move that missed the chance to punish your opponent's mistake.",
+  miss: "A missed chance: to punish your opponent's mistake, or to finish off a won game.",
   blunder:
     "A move that loses material or allows a forced checkmate, and changes the result of the game.",
   forced: "The only legal move.",

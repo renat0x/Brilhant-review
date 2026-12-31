@@ -104,7 +104,7 @@ export function mateLossFloor(
   const ma = mateFor(after, color);
   if (ma !== null && ma < 0 && (mb === null || mb > 0)) {
     // Already lost before the move: a mistake, not the move that threw the game away.
-    return wBefore <= 10 ? 12 : 25;
+    return wBefore <= 20 ? 12 : 25;
   }
   if (mb !== null && mb > 0 && ma === null) {
     if (wAfter >= 90) return 6; // inaccuracy: mate missed, but still clearly winning

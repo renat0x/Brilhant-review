@@ -1,16 +1,11 @@
 import { Chess } from "chess.js";
+import type { Square } from "chess.js";
+import { gradeAreas } from "./areas";
 import { describeMove } from "./coach";
+import { bestCapture, PIECE_POINTS } from "./exchange";
 import { materialDiff } from "./material";
-import { estimateRating, gameAccuracy, ratedLosses, volatilityWeights } from "./rating";
-import type { RatedMove } from "./rating";
-import {
-  cappedCpFor,
-  isCheckmateScore,
-  mateFor,
-  mateLossFloor,
-  whiteWinPct,
-  winPctFor,
-} from "./score";
+import { estimateRating, gameAccuracy, moveAccuracy } from "./rating";
+import { cappedCpFor, isCheckmateScore, mateFor, mateLossFloor, winPctFor } from "./score";
 import type {
   Classification,
   Color,
@@ -21,7 +16,7 @@ import type {
   PlayerSummary,
   PositionEval,
 } from "./types";
-import { BAD_CLASSES, CLASS_ORDER } from "./types";
+import { CLASS_ORDER } from "./types";
 
 /**
  * Calibration constants. The cut-offs for Inaccuracy, Mistake and Blunder are the ones Chess.com
@@ -40,6 +35,17 @@ export const RULES = Object.freeze({
   brilliantMinAfter: 45,
   /** Brilliant: not brilliant if the best other move also wins this clearly (%). */
   brilliantMaxAlternative: 90,
+  /** Great: the second best move must be at least this much worse (percentage points). */
+  greatGap: 11,
+  /** Great: not in a position that is completely won anyway (%). */
+  greatMaxWin: 95,
+  /** Great: an obvious recapture only counts when the opponent just threw this much away. */
+  greatRecaptureLoss: 20,
+  /** Blunder: a move after which the mover is still this well off is only a Mistake (%). */
+  blunderMaxAfter: 65,
+  /** Miss: a big loss that costs no material, when the mover had at least this much (%). */
+  missedWinBefore: 90,
+  missedWinLoss: 20,
   /** Miss: the opponent's last move lost at least this much (percentage points). */
   missOpponentLoss: 5,
   /** Miss: the best move would have given the mover at least this much (%). */
@@ -97,11 +103,6 @@ export function classifyLoss(loss: number): Classification {
   return "blunder";
 }
 
-/** Accuracy (0-100) of a single move from the loss of winning chances. */
-export function moveAccuracy(loss: number): number {
-  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
-}
-
 export interface MoveVerdict {
   classification: Classification;
   accuracy: number;
@@ -118,6 +119,8 @@ export interface JudgeOptions {
   elo?: number;
   /** Winning chances (percentage points) the opponent lost with the move before this one. */
   opponentLoss?: number;
+  /** Where the opponent's last move captured something (to recognise a plain recapture). */
+  capturedOn?: string;
 }
 
 /** Rating from the PGN headers ("WhiteElo" / "BlackElo"), or undefined if missing or odd. */
@@ -126,6 +129,24 @@ export function playerElo(headers: Record<string, string>, color: Color): number
   if (raw === undefined || !/^\d{1,4}$/.test(raw.trim())) return undefined;
   const elo = parseInt(raw, 10);
   return elo > 0 ? elo : undefined;
+}
+
+/**
+ * Material the move really puts on offer: what the opponent can win right after it, minus what
+ * the move itself captured. When the mover was in check, material that was already lost before
+ * the move does not count: it was not given away by choice.
+ */
+export function offeredMaterial(
+  m: Pick<MoveInfo, "color" | "uci" | "fenBefore" | "fenAfter">,
+): number {
+  const opponent = m.color === "w" ? "b" : "w";
+  const before = new Chess(m.fenBefore);
+  const inCheck = before.inCheck();
+  const target = before.get(m.uci.slice(2, 4) as Square);
+  const captured = target ? PIECE_POINTS[target.type] : 0;
+  const after = bestCapture(m.fenAfter, opponent)?.gain ?? 0;
+  const already = inCheck ? (bestCapture(m.fenBefore, opponent)?.gain ?? 0) : 0;
+  return after - captured - already;
 }
 
 /**
@@ -145,6 +166,7 @@ function isBrilliant(
   const strong = stats.elo !== undefined && stats.elo >= RULES.brilliantStrongElo;
   const needed = strong ? RULES.brilliantMinSacrificeStrong : RULES.brilliantMinSacrifice;
   if (sacrificeAmount(m, after) < needed) return false;
+  if (offeredMaterial(m) < needed) return false;
 
   // "You should not be completely winning even if you hadn't found the move": look at the best
   // engine line that does not start with the played move.
@@ -196,8 +218,12 @@ export function judgeMove(
   if (!forced) {
     isBrilliantMove = isBrilliant(m, before, after, { loss, wAfter, elo });
     const second = before.lines[1];
-    if (second && (playedBest || loss <= 1.5) && wBefore <= 90) {
-      isGreat = wBefore - winPctFor(second.score, m.color, elo) >= 12;
+    const recapture =
+      options.capturedOn !== undefined &&
+      m.uci.slice(2, 4) === options.capturedOn &&
+      (options.opponentLoss ?? 0) < RULES.greatRecaptureLoss;
+    if (second && !recapture && (playedBest || loss <= 1.5) && wBefore <= RULES.greatMaxWin) {
+      isGreat = wBefore - winPctFor(second.score, m.color, elo) >= RULES.greatGap;
     }
   }
 
@@ -211,8 +237,14 @@ export function judgeMove(
   if (classification === "blunder") {
     // Chess.com: a blunder must lose material or allow a forced mate, not only drop the evaluation.
     const mateAfter = mateFor(after.lines[0].score, m.color);
+    const allowsMate = mateAfter !== null && mateAfter < 0;
     const losesMaterial = sacrificeAmount(m, after, LOSS_PLIES) >= 1;
-    if (!losesMaterial && !(mateAfter !== null && mateAfter < 0)) classification = "mistake";
+    if (!losesMaterial && !allowsMate) {
+      classification =
+        wBefore >= RULES.missedWinBefore && loss >= RULES.missedWinLoss ? "miss" : "mistake";
+    } else if (!allowsMate && wAfter >= RULES.blunderMaxAfter) {
+      classification = "mistake";
+    }
   }
 
   // Miss (1): the opponent just made a mistake and this move did not make use of it.
@@ -242,19 +274,39 @@ export function judgeMove(
     classification = "miss";
   }
 
+  const cpLoss = playedBest
+    ? 0
+    : Math.max(
+        0,
+        cappedCpFor(bestLine.score, m.color) - cappedCpFor(after.lines[0].score, m.color),
+      );
+
   return {
     classification,
-    accuracy: moveAccuracy(rawLoss),
+    accuracy: moveAccuracy(rawLoss, cpLoss),
     winLoss: loss,
-    cpLoss: playedBest
-      ? 0
-      : Math.max(
-          0,
-          cappedCpFor(bestLine.score, m.color) - cappedCpFor(after.lines[0].score, m.color),
-        ),
+    cpLoss,
     bestUci,
     bestSan: playedBest ? m.san : uciToSan(m.fenBefore, bestUci),
   };
+}
+
+/** Material is hanging on either side, a mate is in sight, or only one move is good. */
+function isTactical(m: MoveInfo, before: PositionEval): boolean {
+  const [best, second] = before.lines;
+  if (best.score.mate !== null) return true;
+  if (second) {
+    const gap = winPctFor(best.score, m.color) - winPctFor(second.score, m.color);
+    if (gap >= RULES.greatGap) return true;
+  }
+  const opponent = m.color === "w" ? "b" : "w";
+  const hanging = (color: Color) => bestCapture(m.fenBefore, color)?.gain ?? 0;
+  return hanging(m.color) >= 2 || hanging(opponent) >= 2;
+}
+
+/** The square where this move captured something, or undefined. */
+function capturedSquare(move: MoveInfo | undefined): string | undefined {
+  return move && move.san.includes("x") ? move.to : undefined;
 }
 
 /**
@@ -276,6 +328,7 @@ export function classifyMoves(
     const verdict = judgeMove(m, before, after, {
       elo: playerElo(game.headers, m.color),
       opponentLoss: previousLoss,
+      capturedOn: capturedSquare(game.moves[i - 1]),
     });
     const isBook = i < bookPlies;
     previousLoss = isBook ? 0 : verdict.winLoss;
@@ -286,6 +339,7 @@ export function classifyMoves(
     m.winLoss = isBook ? 0 : verdict.winLoss;
     m.bestUci = verdict.bestUci;
     m.bestSan = verdict.bestSan;
+    m.tactical = isTactical(m, before);
     m.comment = describeMove({
       san: m.san,
       uci: m.uci,
@@ -311,78 +365,38 @@ function emptyCounts(): Record<Classification, number> {
   return counts;
 }
 
-/**
- * Counts, accuracy and estimated rating for one player.
- * `weights[i]` and `winBefore[i]` belong to the move at index i of the whole game.
- */
+/** Counts, accuracy and estimated rating for one player. */
 function summarizePlayer(
-  entries: { move: MoveInfo; weight: number; winBefore: number }[],
-  knownRating?: number,
+  game: MoveInfo[],
+  color: Color,
+  headers: Record<string, string>,
 ): PlayerSummary {
+  const moves = game.filter((m) => m.color === color);
+  const knownRating = playerElo(headers, color);
   const counts = emptyCounts();
-  entries.forEach(({ move }) => {
+  let ratedMoves = 0;
+  for (const move of moves) {
     if (move.classification) counts[move.classification]++;
-  });
-  if (entries.length === 0) {
-    return { counts, accuracy: 0, rating: 0, ratingLow: 0, ratingHigh: 0, ratedMoves: 0, moves: 0 };
+    if (move.classification !== "book" && move.classification !== "forced") ratedMoves++;
   }
-
-  const accuracy = gameAccuracy(
-    entries.map((e) => e.move.accuracy ?? 0),
-    entries.map((e) => e.weight),
-  );
-
-  const rated: RatedMove[] = entries.map((e) => ({
-    winLoss: e.move.winLoss ?? 0,
-    winBefore: e.winBefore,
-    book: e.move.classification === "book",
-    forced: e.move.classification === "forced",
-    bad: e.move.classification !== null && BAD_CLASSES.includes(e.move.classification),
-  }));
-  const estimate = estimateRating(ratedLosses(rated), knownRating);
-
+  const accuracy = gameAccuracy(moves.map((m) => m.accuracy ?? 0));
   return {
     counts,
     accuracy,
-    rating: estimate.rating,
-    ratingLow: estimate.low,
-    ratingHigh: estimate.high,
-    ratedMoves: estimate.moves,
-    moves: entries.length,
+    rating: estimateRating(accuracy, ratedMoves, knownRating),
+    ratedMoves,
+    moves: moves.length,
+    areas: gradeAreas(game, color, headers.TimeControl),
   };
 }
 
 /**
- * Summary for both players. `evals[i]` is the evaluation of the position before move i (and
- * `evals[moves.length]` the final position). Without them, moves count equally and no position
- * is treated as already decided. `headers` (the PGN tags) give the players' ratings.
+ * Summary for both players. `headers` (the PGN tags) give the players' ratings.
+ * The moves must already be classified.
  */
-export function summarize(
-  moves: MoveInfo[],
-  evals?: PositionEval[],
-  headers: Record<string, string> = {},
-): GameSummary {
-  const usable = evals !== undefined && evals.length === moves.length + 1;
-  const weights = usable
-    ? volatilityWeights(evals.map((e) => whiteWinPct(e.lines[0].score)))
-    : moves.map(() => 1);
-
-  const entries = moves.map((move, i) => ({
-    move,
-    weight: weights[i] ?? 1,
-    winBefore: usable
-      ? winPctFor(evals[i].lines[0].score, move.color, playerElo(headers, move.color))
-      : 50,
-  }));
-
+export function summarize(moves: MoveInfo[], headers: Record<string, string> = {}): GameSummary {
   return {
-    w: summarizePlayer(
-      entries.filter((e) => e.move.color === "w"),
-      playerElo(headers, "w"),
-    ),
-    b: summarizePlayer(
-      entries.filter((e) => e.move.color === "b"),
-      playerElo(headers, "b"),
-    ),
+    w: summarizePlayer(moves, "w", headers),
+    b: summarizePlayer(moves, "b", headers),
   };
 }

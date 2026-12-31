@@ -5,10 +5,11 @@ import type { BoardArrow, GhostPiece, SlideInfo } from "./components/Board";
 import Controls from "./components/Controls";
 import CoachDetail from "./components/CoachDetail";
 import CoachPanel from "./components/CoachPanel";
-import type { DemoControls } from "./components/CoachPanel";
+import type { CoachRemark, DemoControls } from "./components/CoachPanel";
 import DemoStrip from "./components/DemoStrip";
 import type { StripMove } from "./components/DemoStrip";
 import EvalBar from "./components/EvalBar";
+import EvalGraph from "./components/EvalGraph";
 import ExplorePanel from "./components/ExplorePanel";
 import MoveList from "./components/MoveList";
 import OpeningBar from "./components/OpeningBar";
@@ -17,19 +18,29 @@ import Summary from "./components/Summary";
 import VariantPanel from "./components/VariantPanel";
 import { analyzeGame, evaluatePosition } from "./lib/analysis";
 import { EvalCache } from "./lib/cache";
-import { describeBest, detailedExplanation } from "./lib/explain";
+import { detailedExplanation } from "./lib/explain";
 import { describeMove } from "./lib/coach";
 import { classifyMoves, judgeMove, playerElo, summarize } from "./lib/classify";
 import { CancelledError, disposeEngine, getEngine } from "./lib/engine";
-import { buildDemo, countSteps, STEP_MS } from "./lib/demo";
+import { buildBestDemo, buildDemo, countSteps, STEP_MS } from "./lib/demo";
 import type { Demo, DemoInput } from "./lib/demo";
+import { moveTalk } from "./lib/talk";
+import { describeThreat, threatPosition } from "./lib/threat";
+import type { Threat } from "./lib/threat";
 import { legalTargets, numberedMoves, playMove, playUciMove, rookMoveFor } from "./lib/explore";
 import { DEFAULT_PROFILE } from "./lib/limits";
 import { isMuted, playSound, setMuted, soundForSan } from "./lib/sound";
 import type { AnalysisProfile } from "./lib/limits";
 import { detectOpening } from "./lib/openings";
 import { buildShareLink, exportAnnotatedPgn, parsePgn, readSharedPgn, START_FEN } from "./lib/pgn";
-import type { ExploreMove, GameSummary, OpeningInfo, ParsedGame, PositionEval } from "./lib/types";
+import type {
+  Classification,
+  ExploreMove,
+  GameSummary,
+  OpeningInfo,
+  ParsedGame,
+  PositionEval,
+} from "./lib/types";
 import type { PieceType } from "./components/Piece";
 import { BAD_CLASSES } from "./lib/types";
 
@@ -49,9 +60,24 @@ interface Explore {
 
 const evalCache = new EvalCache();
 
+/** Moves that leave nothing for the "Best" button to show. */
+const NOTHING_BETTER: Classification[] = ["book", "brilliant", "great", "best", "forced"];
+/** How much longer each step stays when the speed is set to slow. */
+const SLOW_FACTOR = 1.6;
+const SPEED_KEY = "brillhant-speed";
+
+function readSlow(): boolean {
+  try {
+    return localStorage.getItem(SPEED_KEY) === "slow";
+  } catch {
+    return false;
+  }
+}
+
 /** Ollie's demonstration while it runs: where it is, and whether it is playing. */
 interface DemoState {
   demo: Demo;
+  mode: "explain" | "best";
   chapter: number;
   step: number;
   playing: boolean;
@@ -77,10 +103,6 @@ function backward(s: DemoState, tick: number): DemoState {
   return s;
 }
 
-function toUci(from: string, to: string) {
-  return { from, to };
-}
-
 export default function App() {
   const [phase, setPhase] = useState<Phase>("input");
   const [text, setText] = useState("");
@@ -97,7 +119,9 @@ export default function App() {
   const [nav, setNav] = useState<Nav>({ ply: 0, key: 0, forward: false });
   const [tab, setTab] = useState<Tab>("moves");
   const [flipped, setFlipped] = useState(false);
-  const [bestShown, setBestShown] = useState(false);
+  const [slowDemo, setSlowDemo] = useState(readSlow);
+  // The threat on screen, for the position it was asked about (null while the engine looks).
+  const [threat, setThreat] = useState<{ fen: string; found: Threat | null } | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [playMode, setPlayMode] = useState(false);
 
@@ -117,6 +141,7 @@ export default function App() {
   const runRef = useRef(0); // identifies the current analysis
   const tokenRef = useRef(0); // identifies the current exploration request
   const slideKeyRef = useRef(0);
+  const threatRef = useRef(0); // identifies the current threat request
   const toastTimer = useRef<number | undefined>(undefined);
   const sharedChecked = useRef(false);
 
@@ -157,7 +182,7 @@ export default function App() {
     setSelected(null);
     setRetryNote(null);
     setPlayMode(false);
-    setBestShown(false);
+    setThreat(null);
     setGame(null);
     setSummary(null);
     setProgress({ done: 0, total: parsed.fens.length });
@@ -180,7 +205,7 @@ export default function App() {
       setGame(parsed);
       setEvals(results);
       setOpening(found);
-      setSummary(summarize(parsed.moves, results, parsed.headers));
+      setSummary(summarize(parsed.moves, parsed.headers));
       setNav({ ply: 0, key: 0, forward: false });
       setTab("summary");
       setPhase("ready");
@@ -303,18 +328,11 @@ export default function App() {
     return null;
   }, [phase, demoStep, displayEval, explore, evals]);
 
-  // The best move is only shown when the user asks for it with the "Best move" button.
+  // A threat belongs to one position: moving on drops it.
   useEffect(() => {
-    setBestShown(false);
+    threatRef.current++;
+    setThreat(null);
   }, [displayFen]);
-
-  const engineBest = displayEval?.lines[0]?.pv[0] ?? null;
-  const bestUci = bestShown ? engineBest : null;
-  const arrows: BoardArrow[] = demoStep
-    ? demoStep.arrows
-    : bestUci
-      ? [{ ...toUci(bestUci.slice(0, 2), bestUci.slice(2, 4)), tone: "best" }]
-      : [];
 
   const slide: SlideInfo | null = demoStep
     ? demoStep.from && demoStep.to
@@ -595,12 +613,6 @@ export default function App() {
     );
   };
 
-  const bestNote = useMemo(() => {
-    if (!bestShown || !engineBest || !displayEval) return null;
-    const color = displayFen.split(" ")[1] === "b" ? "b" : "w";
-    return describeBest(displayFen, engineBest, displayEval, color);
-  }, [bestShown, engineBest, displayEval, displayFen]);
-
   const detail = useMemo(() => {
     if (!shownMove || !shownMove.classification || !game) return null;
     let before: PositionEval | undefined;
@@ -673,16 +685,119 @@ export default function App() {
     };
   }, [phase, game, shownMove, displayEval, displayFen, lastExplore, explore, evals, ply]);
 
-  const startDemo = () => {
-    if (!explainInput) return;
-    const demo = buildDemo(explainInput);
+  const runDemo = (demo: Demo, mode: DemoState["mode"]) => {
     if (demo.chapters.length === 0) {
       showToast("The engine has no line to show here");
       return;
     }
     setSelected(null);
-    setDemoState({ demo, chapter: 0, step: 0, playing: true, tick: ++slideKeyRef.current });
+    setDemoState({ demo, mode, chapter: 0, step: 0, playing: true, tick: ++slideKeyRef.current });
   };
+
+  const startExplain = () => {
+    if (explainInput) runDemo(buildDemo(explainInput), "explain");
+  };
+
+  // Explaining from "Best" is about the better move, not about the one that was played.
+  const explainBest = () => {
+    if (!explainInput) return;
+    const { fenBefore, before } = explainInput;
+    runDemo(buildDemo({ fenBefore, before }), "explain");
+  };
+
+  const startBest = () => {
+    if (explainInput) runDemo(buildBestDemo(explainInput), "best");
+  };
+
+  const playedMove = explainInput?.played ?? null;
+  const engineChoice = explainInput?.before.lines[0]?.pv[0] ?? null;
+  const canBest =
+    playedMove !== null &&
+    playedMove.classification !== null &&
+    !NOTHING_BETTER.includes(playedMove.classification) &&
+    engineChoice !== null &&
+    engineChoice !== playedMove.uci;
+  const bestHint = canBest
+    ? "Take the move back and see the engine's choice"
+    : playedMove
+      ? "There is no better move to show here"
+      : "Go to a move to compare it with the engine's choice";
+
+  /* ---------- Ollie's remarks and "Show threat" ---------- */
+
+  const talk = useMemo(() => {
+    if (!shownMove?.classification || !explainInput) return null;
+    return moveTalk({
+      uci: shownMove.uci,
+      color: shownMove.color,
+      fenBefore: shownMove.fenBefore,
+      fenAfter: shownMove.fenAfter,
+      classification: shownMove.classification,
+      bestUci: explainInput.before.lines[0]?.pv[0] ?? null,
+      ply: explore ? explore.basePly + explore.moves.length : ply,
+    });
+  }, [shownMove, explainInput, explore, ply]);
+
+  // There is no threat to ask about before the first move.
+  const threatened = useMemo(
+    () => (phase === "ready" && shownMove ? threatPosition(displayFen) : null),
+    [phase, shownMove, displayFen],
+  );
+  const threatNow = threat && threat.fen === displayFen ? threat : null;
+
+  const toggleThreat = async () => {
+    const current = displayEval?.lines[0]?.score;
+    if (threatNow) {
+      threatRef.current++;
+      setThreat(null);
+      return;
+    }
+    if (!threatened || !current) return;
+    const token = ++threatRef.current;
+    const fen = displayFen;
+    setThreat({ fen, found: null });
+    try {
+      const free = await evaluatePosition(
+        threatened.fen,
+        profileRef.current,
+        getEngine(),
+        evalCache,
+      );
+      if (token !== threatRef.current) return;
+      const found = describeThreat(threatened, free, current);
+      setThreat(found ? { fen, found } : null);
+      if (!found) showToast("The engine found no threat");
+    } catch (e) {
+      if (token !== threatRef.current || e instanceof CancelledError) return;
+      setThreat(null);
+      showToast("The engine could not look for a threat");
+    }
+  };
+
+  const threatHint = threatened
+    ? "See what happens if the last move is ignored"
+    : shownMove
+      ? "The move gives check or ends the game, so it cannot be ignored"
+      : "Go to a move to see what it threatens";
+
+  // What the board points at: the demonstration, else the threat, else Ollie's remark.
+  const pointing = !demoStep && phase === "ready" && !retryNote ? talk : null;
+  const arrows: BoardArrow[] = demoStep
+    ? demoStep.arrows
+    : threatNow?.found
+      ? [{ from: threatNow.found.from, to: threatNow.found.to, tone: "threat" }]
+      : (pointing?.arrows ?? []);
+  const highlights = demoStep
+    ? demoStep.highlights
+    : (threatNow?.found?.squares ?? pointing?.squares ?? []);
+  const remark: CoachRemark | null = threatNow
+    ? {
+        text: threatNow.found?.text ?? "Let me see what is being threatened...",
+        threat: true,
+      }
+    : pointing
+      ? { text: pointing.text, threat: false }
+      : null;
 
   // Moves on by itself while playing, with enough time to read each caption.
   const demoPlaying = demoState?.playing ?? false;
@@ -691,15 +806,18 @@ export default function App() {
   const demoKind = demoStep?.kind ?? null;
   useEffect(() => {
     if (!demoPlaying || demoKind === null) return;
-    const timer = window.setTimeout(() => {
-      setDemoState((s) =>
-        s && s.playing && s.chapter === demoChapter && s.step === demoStepIndex
-          ? forward(s, ++slideKeyRef.current)
-          : s,
-      );
-    }, STEP_MS[demoKind]);
+    const timer = window.setTimeout(
+      () => {
+        setDemoState((s) =>
+          s && s.playing && s.chapter === demoChapter && s.step === demoStepIndex
+            ? forward(s, ++slideKeyRef.current)
+            : s,
+        );
+      },
+      STEP_MS[demoKind] * (slowDemo ? SLOW_FACTOR : 1),
+    );
     return () => window.clearTimeout(timer);
-  }, [demoPlaying, demoKind, demoChapter, demoStepIndex, demoTick]);
+  }, [demoPlaying, demoKind, demoChapter, demoStepIndex, demoTick, slowDemo]);
 
   // The demonstration ends when the game is left or another tab is opened.
   useEffect(() => {
@@ -721,8 +839,35 @@ export default function App() {
       onBack: () => stepDemo(-1),
       onNext: () => stepDemo(1),
       onClose: stopDemo,
+      slow: slowDemo,
+      onSpeed: () => {
+        setSlowDemo((v) => {
+          try {
+            localStorage.setItem(SPEED_KEY, v ? "normal" : "slow");
+          } catch {
+            /* the choice then lasts until the page is closed */
+          }
+          return !v;
+        });
+      },
+      best: null,
     };
-  }, [demoState, toggleDemo, stepDemo, stopDemo]);
+  }, [demoState, toggleDemo, stepDemo, stopDemo, slowDemo]);
+
+  // "Best" has its own buttons: explain the better move, or see it again.
+  const coachDemo: DemoControls | null =
+    demoControls && demoState?.mode === "best"
+      ? {
+          ...demoControls,
+          best: {
+            onExplain: explainBest,
+            onReplay: () =>
+              setDemoState((s) =>
+                s ? { ...s, chapter: 0, step: 0, playing: true, tick: ++slideKeyRef.current } : s,
+              ),
+          },
+        }
+      : demoControls;
 
   // The line under the board: the moves of the chapter, with the one on the board marked.
   const demoLine: StripMove[] = useMemo(() => {
@@ -762,6 +907,19 @@ export default function App() {
       ? { square: shownMove.to, type: shownMove.classification }
       : null;
 
+  const graph =
+    game && evals.length === game.fens.length ? (
+      <EvalGraph
+        evals={evals}
+        moves={game.moves}
+        ply={explore ? explore.basePly : ply}
+        onSelect={(target) => {
+          goTo(target);
+          setTab("moves");
+        }}
+      />
+    ) : null;
+
   return (
     <div className="app">
       <header className="app-header">
@@ -780,6 +938,7 @@ export default function App() {
               lastMove={lastMark}
               badge={phase === "ready" ? badge : null}
               arrows={phase === "ready" ? arrows : []}
+              highlights={phase === "ready" ? highlights : []}
               slide={slide}
               ghost={ghost}
               slow={demoStep !== null}
@@ -884,6 +1043,7 @@ export default function App() {
 
               {tab === "summary" ? (
                 <Summary
+                  graph={graph}
                   summary={summary}
                   opening={opening}
                   whiteName={whiteName}
@@ -906,19 +1066,24 @@ export default function App() {
                         : null
                     }
                     score={displayEval?.lines[0]?.score ?? null}
-                    note={demoStep ? demoStep.caption : (bestNote ?? retryNote)}
+                    note={demoStep ? demoStep.caption : retryNote}
                     thinking={evaluating && lastExplore !== null && lastExplore.eval === null}
+                    remark={remark}
                     canRetry={canRetry}
                     onRetry={retry}
-                    bestOn={bestShown}
-                    canBest={engineBest !== null}
-                    onBest={() => setBestShown((v) => !v)}
+                    canBest={canBest && !evaluating}
+                    bestHint={bestHint}
+                    onBest={startBest}
+                    threatOn={threatNow !== null}
+                    canThreat={threatened !== null && displayEval !== null && !evaluating}
+                    threatHint={threatHint}
+                    onThreat={() => void toggleThreat()}
                     detailOn={detailOpen}
                     canDetail={detail !== null}
                     onDetail={() => setDetailOpen((v) => !v)}
                     canExplain={explainInput !== null && !evaluating}
-                    onExplain={startDemo}
-                    demo={demoControls}
+                    onExplain={startExplain}
+                    demo={coachDemo}
                   />
                   {detailOpen && detail && shownMove && (
                     <CoachDetail title={`${shownMove.san} in detail`} lines={detail} />
@@ -926,6 +1091,7 @@ export default function App() {
                   {opening && (
                     <OpeningBar opening={opening} ply={explore ? explore.basePly : ply} />
                   )}
+                  {graph}
                   {playMode ? (
                     <ExplorePanel
                       baseFen={game.fens[explore ? explore.basePly : ply]}

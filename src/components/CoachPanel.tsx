@@ -22,6 +22,16 @@ export interface DemoControls {
   onBack: () => void;
   onNext: () => void;
   onClose: () => void;
+  slow: boolean;
+  onSpeed: () => void;
+  /** Set while "Best" is being shown: the buttons under the bubble are different. */
+  best: { onExplain: () => void; onReplay: () => void } | null;
+}
+
+/** A second line in the bubble that points at the board. */
+export interface CoachRemark {
+  text: string;
+  threat: boolean;
 }
 
 interface Props {
@@ -29,11 +39,16 @@ interface Props {
   score: Score | null;
   note: string | null; // replaces the comment (for example after "Retry")
   thinking: boolean; // the engine is still looking at an explored move
+  remark: CoachRemark | null;
   canRetry: boolean;
   onRetry: () => void;
-  bestOn: boolean;
   canBest: boolean;
+  bestHint: string;
   onBest: () => void;
+  threatOn: boolean;
+  canThreat: boolean;
+  threatHint: string;
+  onThreat: () => void;
   detailOn: boolean;
   canDetail: boolean;
   onDetail: () => void;
@@ -48,11 +63,16 @@ export default function CoachPanel({
   score,
   note,
   thinking,
+  remark,
   canRetry,
   onRetry,
-  bestOn,
   canBest,
+  bestHint,
   onBest,
+  threatOn,
+  canThreat,
+  threatHint,
+  onThreat,
   detailOn,
   canDetail,
   onDetail,
@@ -100,10 +120,25 @@ export default function CoachPanel({
             </div>
           )}
           <p className="coach-text">{text}</p>
+          {remark && !demo && (
+            <p className={`coach-remark${remark.threat ? " threat" : ""}`}>{remark.text}</p>
+          )}
         </div>
       </div>
 
-      {demo ? (
+      {demo?.best ? (
+        <div className="coach-actions demo-actions">
+          <button type="button" className="primary" onClick={demo.onClose} title="Esc">
+            Back to game
+          </button>
+          <button type="button" onClick={demo.best.onExplain}>
+            Explain
+          </button>
+          <button type="button" onClick={demo.best.onReplay}>
+            Replay
+          </button>
+        </div>
+      ) : demo ? (
         <div className="coach-actions demo-actions">
           <button
             type="button"
@@ -127,6 +162,9 @@ export default function CoachPanel({
           <button type="button" onClick={demo.onClose} title="Stop the demonstration (Esc)">
             Close
           </button>
+          <button type="button" onClick={demo.onSpeed} title="How fast the demonstration plays">
+            {demo.slow ? "Speed: slow" : "Speed: normal"}
+          </button>
         </div>
       ) : (
         <div className="coach-actions">
@@ -135,14 +173,8 @@ export default function CoachPanel({
               Retry
             </button>
           )}
-          <button
-            type="button"
-            aria-pressed={bestOn}
-            className={bestOn ? "on" : ""}
-            disabled={!canBest}
-            onClick={onBest}
-          >
-            Best move
+          <button type="button" disabled={!canBest} onClick={onBest} title={bestHint}>
+            Best
           </button>
           <button
             type="button"
@@ -151,6 +183,16 @@ export default function CoachPanel({
             title="Ollie plays the engine's idea on the board, step by step"
           >
             Explain
+          </button>
+          <button
+            type="button"
+            aria-pressed={threatOn}
+            className={threatOn ? "on" : ""}
+            disabled={!canThreat}
+            onClick={onThreat}
+            title={threatHint}
+          >
+            Show threat
           </button>
         </div>
       )}

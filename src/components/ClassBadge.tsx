@@ -26,15 +26,16 @@ const ICONS: Partial<Record<Classification, ReactNode>> = {
 interface Props {
   type: Classification;
   size?: "sm" | "md";
+  title?: string; // replaces the move-type hint (for example on area grades)
 }
 
 /** Round symbol that identifies a move classification. */
-export default function ClassBadge({ type, size = "md" }: Props) {
+export default function ClassBadge({ type, size = "md", title }: Props) {
   const symbol = CLASS_SYMBOL[type];
   return (
     <span
       className={`badge badge-${type} badge-${size}`}
-      title={`${CLASS_LABEL[type]}: ${CLASS_HINT[type]}`}
+      title={title ?? `${CLASS_LABEL[type]}: ${CLASS_HINT[type]}`}
     >
       {symbol ?? (
         <svg viewBox="0 0 24 24" className="badge-icon" aria-hidden="true">

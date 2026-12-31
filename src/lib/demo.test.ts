@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { attackedPiece, buildDemo, countSteps, LINE_PLIES, SLIDE_MS, STEP_MS } from "./demo";
+import {
+  attackedPiece,
+  buildBestDemo,
+  buildDemo,
+  countSteps,
+  LINE_PLIES,
+  SLIDE_MS,
+  STEP_MS,
+} from "./demo";
 import type { DemoInput } from "./demo";
 import { rookMoveFor } from "./explore";
 import type { PositionEval } from "./types";
@@ -246,5 +254,50 @@ describe("timing", () => {
   it("counts the steps of all chapters", () => {
     const demo = buildDemo({ fenBefore: START, before: ev(20, ["e2e4", "e7e5"]) });
     expect(countSteps(demo)).toBe(4); // card, two moves, summary
+  });
+});
+
+describe("buildBestDemo", () => {
+  const input: DemoInput = {
+    fenBefore: START,
+    before: ev(35, ["e2e4", "e7e5"]),
+    played: {
+      uci: "a2a3",
+      san: "a3",
+      color: "w",
+      classification: "inaccuracy",
+      comment: "",
+      after: ev(-20, ["e7e5"]),
+    },
+  };
+
+  it("takes the move back and then plays the engine's choice", () => {
+    const [chapter] = buildBestDemo(input).chapters;
+    expect(chapter.title).toBe("Best was e4");
+    expect(chapter.steps.map((s) => s.kind)).toEqual(["undo", "move"]);
+    const [undo, best] = chapter.steps;
+    expect(undo).toMatchObject({ fen: START, from: "a3", to: "a2" });
+    expect(best).toMatchObject({ from: "e2", to: "e4", badge: "best", fen: after("e2e4") });
+    expect(best.score.cp).toBe(35);
+  });
+
+  it("slides the rook home too when castling is taken back", () => {
+    const fen = "4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1";
+    const [chapter] = buildBestDemo({
+      fenBefore: fen,
+      before: ev(900, ["a1a8"]),
+      played: { ...input.played!, uci: "e1g1", san: "O-O" },
+    }).chapters;
+    expect(chapter.steps[0]).toMatchObject({
+      from: "g1",
+      to: "e1",
+      also: { from: "f1", to: "h1" },
+    });
+  });
+
+  it("has nothing to show when the best move was played", () => {
+    const played = { ...input.played!, uci: "e2e4", san: "e4" };
+    expect(buildBestDemo({ ...input, played }).chapters).toHaveLength(0);
+    expect(buildBestDemo({ fenBefore: START, before: input.before }).chapters).toHaveLength(0);
   });
 });

@@ -1,0 +1,19 @@
+[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2026.12.29"]
+[Round "?"]
+[White "Pedr0s4"]
+[Black "renat0sz"]
+[Result "0-1"]
+[TimeControl "600"]
+[WhiteElo "904"]
+[BlackElo "900"]
+[Termination "renat0sz won by checkmate"]
+[ECO "B12"]
+
+1. e4 c6 2. d4 d5 3. e5 c5 4. Nf3 Nc6 5. c4 cxd4 6. Nxd4 Nxe5 7. cxd5 Qxd5 8.
+Be3 Nf6 9. Nc3 Qd8 10. Bb5+ Bd7 11. O-O Bxb5 12. Ncxb5 e6 13. Bf4 Nc4 14. Rc1
+Nxb2 15. Qc2 a6 16. Nc7+ Ke7 17. Nxa8 Qxd4 18. Qc7+ Nd7 19. Nb6 Nd3 20. Nxd7
+Nxc1 21. Nc5+ Kf6 22. Be5+ Qxe5 23. Qxe5+ Kxe5 24. Rxc1 h5 25. Nxb7 Ba3 26. Re1+
+Kf6 27. Na5 Rd8 28. h3 Rd2 29. Re3 Rxa2 30. Rf3+ Ke7 31. Nc6+ Ke8 32. Ne5 Bd6
+33. Nc4 Ra1# 0-1
